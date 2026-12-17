@@ -1,0 +1,1451 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AOE2 · Zion 玩家表現分析器（含回放分析）</title>
+<style>
+  :root{
+    --bg:#0e1116; --bg2:#141922; --card:#161c26; --line:#242c3a; --line2:#2f3949;
+    --tx:#e6ebf3; --tx2:#9aa7ba; --tx3:#6c7a90;
+    --accent:#f0b429; --accent2:#2fbf71; --blue:#4c8dff; --red:#ef5b5b; --purple:#a97bff;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(1200px 600px at 80% -10%,#1b2432 0%,var(--bg) 60%) no-repeat,var(--bg);
+    color:var(--tx); font-family:"Segoe UI","PingFang TC","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;
+    font-size:14px; line-height:1.5; padding-bottom:60px;
+  }
+  .topbar{
+    position:sticky; top:0; z-index:40; display:flex; gap:16px; align-items:center; justify-content:space-between;
+    padding:12px 20px; background:rgba(14,17,22,.94); backdrop-filter:blur(10px); border-bottom:1px solid var(--line);
+  }
+  .brand{display:flex; align-items:baseline; gap:10px; flex-wrap:wrap}
+  .brand .logo{font-family:var(--mono); font-weight:700; letter-spacing:1px; color:#0e1116; background:var(--accent); padding:2px 8px; border-radius:5px; font-size:13px}
+  .brand .t{font-size:17px; font-weight:650}
+  .brand .sub{font-size:11.5px; color:var(--tx3)}
+  .actions{display:flex; gap:8px; flex-wrap:wrap}
+  button{font:inherit; font-size:13px; color:var(--tx); background:#1d2531; border:1px solid var(--line2); padding:7px 13px; border-radius:7px; cursor:pointer; transition:.15s}
+  button:hover{background:#26303f; border-color:#3d4a5d}
+  button:disabled{opacity:.4; cursor:not-allowed}
+  button.primary{background:var(--accent); border-color:var(--accent); color:#12161d; font-weight:650}
+  button.primary:hover{background:#ffc845}
+  button.ghost{background:transparent}
+  main{max-width:1720px; margin:0 auto; padding:18px 20px}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:12px; margin-bottom:16px; overflow:hidden}
+  .card-head{display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--line); background:#141a24}
+  .card-head h2{margin:0; font-size:13.5px; font-weight:650; letter-spacing:.4px; color:#cfd8e6; text-transform:uppercase}
+  .card-head .spacer{flex:1}
+  .card-body{padding:16px}
+  .hint{color:var(--tx3); font-size:11.5px}
+  .grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(185px,1fr)); gap:12px 14px}
+  .grid .wide{grid-column:1/-1}
+  label.f{display:flex; flex-direction:column; gap:5px; font-size:11.5px; color:var(--tx2); letter-spacing:.2px}
+  input,select,textarea{font:inherit; font-size:13px; color:var(--tx); background:#0f141c; border:1px solid var(--line2); border-radius:7px; padding:7px 9px; width:100%; outline:none}
+  input:focus,select:focus,textarea:focus{border-color:var(--blue); box-shadow:0 0 0 3px rgba(76,141,255,.12)}
+  textarea{min-height:72px; resize:vertical; font-family:var(--mono); font-size:12px; line-height:1.6}
+  .bar{height:6px; background:#0f141c; border-radius:99px; overflow:hidden; margin:0 0 10px}
+  .bar > i{display:block; height:100%; width:0; background:linear-gradient(90deg,var(--blue),var(--accent2)); transition:width .25s}
+  .status{font-size:12.5px; color:var(--tx2); margin-bottom:10px; min-height:18px}
+  .log{font-family:var(--mono); font-size:11.5px; line-height:1.7; background:#0a0e13; border:1px solid var(--line); border-radius:9px;
+       padding:10px 12px; height:250px; overflow:auto; white-space:pre-wrap; word-break:break-word}
+  .ln{display:block}
+  .ln-info{color:#7f8ea6}
+  .ln-ok{color:#4fd18b}
+  .ln-match{color:#8fb6ff}
+  .ln-warn{color:#f2c14e}
+  .ln-err{color:#ff7676}
+  .ln-start{color:var(--purple); font-weight:600}
+  .ln .t{color:#3f4b5e; margin-right:8px}
+  .chips{display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px}
+  .gboard{background:#111823; border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:14px}
+  .gboard h3{margin:0 0 10px; font-size:12px; letter-spacing:1.4px; color:var(--tx3); font-weight:600}
+  .gline{display:flex; gap:10px; align-items:flex-start; padding:6px 0; border-top:1px solid #1b2330}
+  .gline:first-of-type{border-top:0}
+  .gline .gk{flex:none; width:118px; display:flex; align-items:center; gap:7px; font-size:11.5px; color:var(--tx3)}
+  .gline .gk b{font-family:var(--mono); font-size:12px; color:#cfd8e6; font-weight:600}
+  .gline .gv{flex:1; display:flex; flex-wrap:wrap; gap:6px}
+  .gpill{display:inline-flex; align-items:center; gap:6px; background:#0f1620; border:1px solid #1e2836; border-radius:99px;
+         padding:2px 10px 2px 8px; font-size:11.5px; color:#cfd8e6}
+  .gpill i{font-style:normal; color:#5a6a80; font-family:var(--mono); font-size:10.5px}
+  .gpill b{font-family:var(--mono); color:#8fb6ff; font-weight:600; font-size:11px}
+  .gpill.out{border-style:dashed; color:#7f8ea6}
+  .chip{background:#111823; border:1px solid var(--line); border-radius:10px; padding:8px 13px; min-width:104px}
+  .chip .v{font-size:17px; font-weight:650; color:#eaf0f9; font-family:var(--mono)}
+  .chip .k{font-size:11px; color:var(--tx3); letter-spacing:.4px}
+  .tablewrap{overflow:auto; max-height:calc(100vh - 220px); border:1px solid var(--line); border-radius:10px; background:#101620}
+  table{border-collapse:separate; border-spacing:0; width:max-content; min-width:100%; font-size:12.5px}
+  thead th{position:sticky; top:0; z-index:3; background:#18202c; color:#b9c5d6; font-weight:600; padding:7px 9px;
+           text-align:right; white-space:nowrap; border-bottom:1px solid var(--line2); font-size:11.5px; letter-spacing:.3px}
+  thead tr:first-child th{top:0}
+  thead tr.grp th{text-align:center; background:#1d2634; font-size:10.5px; letter-spacing:1px; color:var(--tx3);
+                  border-bottom:1px solid var(--line); padding:5px 8px; top:0}
+  thead tr.grp + tr th{top:29px}
+  thead th.sortable{cursor:pointer; user-select:none}
+  thead th.sortable:hover{color:#fff; background:#212c3c}
+  thead th.on{color:var(--accent)}
+  thead th.on::after{content:" ▾"}
+  thead th.on.asc::after{content:" ▴"}
+  tbody td{padding:6px 9px; border-bottom:1px solid #1b2330; text-align:right; font-family:var(--mono); font-size:12px; white-space:nowrap}
+  tbody tr:hover td{background:#151d28}
+  tbody td.na{color:#48566b}
+  tbody td small{color:var(--tx3); font-size:10px}
+  tbody td.name{text-align:left; position:sticky; left:0; background:#131a24; z-index:2; font-family:inherit; min-width:200px; border-right:1px solid var(--line)}
+  tbody tr:hover td.name{background:#182130}
+  thead th.name{position:sticky; left:0; z-index:6; text-align:left; background:#18202c; min-width:200px; vertical-align:bottom}
+  .nm{display:flex; align-items:center; gap:8px; cursor:pointer}
+  .nm .civdot{width:7px; height:7px; border-radius:99px; background:var(--accent2); flex:none}
+  .nm .txt{display:flex; flex-direction:column; line-height:1.25}
+  .nm .n{font-weight:600; color:#e9eff8}
+  .nm small{color:var(--tx3); font-size:10.5px; font-family:var(--mono)}
+  .g{display:inline-block; min-width:22px; text-align:center; padding:1px 7px; border-radius:5px; font-weight:700; font-size:11.5px}
+  .gA{background:rgba(47,191,113,.20); color:#4fd18b}
+  .gB{background:rgba(120,200,120,.16); color:#9ade9a}
+  .gC{background:rgba(240,180,41,.16); color:#f0b429}
+  .gD{background:rgba(240,140,60,.16); color:#ef9a52}
+  .gE{background:rgba(239,91,91,.16); color:#ef7171}
+  .gF{background:rgba(169,123,255,.16); color:#b79aff}
+  .gG,.gH,.gI,.gJ{background:#212a38; color:#9aa7ba}
+  .note{background:#111823; border:1px solid var(--line); border-left:3px solid var(--blue); border-radius:8px; padding:10px 13px; font-size:12px; color:var(--tx2); margin-bottom:14px}
+  .note b{color:#dbe5f2}
+  .note.warn{border-left-color:var(--accent)}
+  .sw{display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--tx2); cursor:pointer}
+  .sw input{width:auto}
+  details summary{cursor:pointer; color:var(--tx2); font-size:12.5px; padding:4px 0; list-style:none}
+  details summary::-webkit-details-marker{display:none}
+  details summary::before{content:"▸ "; color:var(--tx3)}
+  details[open] summary::before{content:"▾ "}
+  .drawer-mask{position:fixed; inset:0; background:rgba(4,7,11,.6); z-index:60; display:none}
+  .drawer-mask.on{display:block}
+  .drawer{position:fixed; top:0; right:0; height:100%; width:min(620px,100%); background:#131a24; border-left:1px solid var(--line2);
+          z-index:61; transform:translateX(102%); transition:transform .22s ease; display:flex; flex-direction:column}
+  .drawer.on{transform:none}
+  .drawer header{display:flex; align-items:center; gap:10px; padding:14px 16px; border-bottom:1px solid var(--line)}
+  .drawer header h3{margin:0; font-size:15px; flex:1}
+  .drawer .body{padding:14px 16px; overflow:auto; font-size:12.5px}
+  .drawer h4{margin:16px 0 8px; font-size:12px; color:var(--tx3); letter-spacing:1px; text-transform:uppercase}
+  .drawer table{width:100%; font-size:11.5px}
+  .drawer td,.drawer th{padding:4px 6px; border-bottom:1px solid #1c2431; text-align:right}
+  .drawer td:first-child,.drawer th:first-child{text-align:left}
+  .kv{display:flex; justify-content:space-between; gap:10px; padding:4px 0; border-bottom:1px dashed #1e2735; font-size:12px}
+  .kv span:first-child{color:var(--tx2)}
+  @media (max-width:780px){ main{padding:12px} .brand .sub{display:none} .topbar{padding:10px 12px} }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">AOE2</span>
+    <span class="t">Zion 玩家表現分析器</span>
+    <span class="sub">data.aoe2companion.com · 比賽列表 + 回放分析 · 全部在你本機瀏覽器完成</span>
+  </div>
+  <div class="actions">
+    <button id="runBtn" class="primary">開始分析</button>
+    <button id="stopBtn" disabled>中止</button>
+    <button id="csvBtn" disabled>匯出 CSV</button>
+    <button id="jsonBtn" disabled>匯出原始數據</button>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="card-head">
+      <h2>設定</h2><div class="spacer"></div>
+      <button id="resetBtn" class="ghost">重設為預設</button>
+    </div>
+    <div class="card-body">
+      <div class="grid">
+        <label class="f wide">
+          <span>Profile ID（每行一個，或用逗號分隔）</span>
+          <textarea id="idsBox" spellcheck="false"></textarea>
+        </label>
+        <label class="f"><span>每玩家場數</span><input id="perPlayerBox" type="number" min="1" value="8"><span class="hint">納入＝分析，每位玩家要幾場</span></label>
+        <label class="f"><span>全域分析上限</span><input id="maxAnalysisBox" type="number" min="1" value="60"><span class="hint">37 人同時跑時很關鍵</span></label>
+        <label class="f"><span>最少場數（不足不計分）</span><input id="minMatchesBox" type="number" min="1" value="5"></label>
+        <label class="f"><span>每場最短（分鐘）</span><input id="minMinutesBox" type="number" min="0" value="20"></label>
+        <label class="f"><span>時長口徑</span>
+          <select id="timeBasisBox"><option value="game">遊戲內時間（× 遊戲速度）</option><option value="real">實際時間</option></select>
+        </label>
+        <label class="f"><span>場名關鍵字</span><input id="kwBox" type="text" value="zion"><span class="hint">不分大小寫，多個用逗號</span></label>
+        <label class="f"><span>大廳</span>
+          <select id="lbBox"><option value="any">全部</option><option value="unranked">只看未排名</option><option value="ranked">只看排名</option></select>
+        </label>
+        <label class="f"><span>模式</span>
+          <select id="teamBox"><option value="any">全部</option><option value="team">團隊戰</option><option value="solo">單挑</option></select>
+        </label>
+        <label class="f"><span>最近天數（0 = 不限）</span><input id="daysBox" type="number" min="0" value="0"></label>
+        <label class="f"><span>文明門檻（使用次數 &gt;）</span><input id="civBox" type="number" min="0" value="10"></label>
+        <label class="f"><span>隊友門檻（合作次數 &gt;）</span><input id="mateBox" type="number" min="0" value="10"></label>
+        <label class="f"><span>隊友統計掃描場次（0 = 用 API 10 人上限）</span><input id="mateScanBox" type="number" min="0" max="3000" step="100" value="1200"><span class="hint">往回掃多少場累積隊友合作紀錄；1200 ≈ 近年，2400 ≈ 生涯（越深越慢）</span></label>
+        <label class="f"><span>等級數（平均分配）</span><input id="gradeBox" type="number" min="2" max="10" value="6"></label>
+      </div>
+
+      <details style="margin-top:14px">
+        <summary>API 請求設定（逾時、間隔、併發、重試、分頁）</summary>
+        <div class="grid" style="margin-top:10px">
+          <label class="f"><span>API 位址</span><input id="baseBox" type="text" value="https://data.aoe2companion.com/api"></label>
+          <label class="f"><span>逾時 timeout（ms）</span><input id="timeoutBox" type="number" min="5000" step="1000" value="45000"></label>
+          <label class="f"><span>請求間隔 delay（ms）</span><input id="delayBox" type="number" min="0" step="50" value="250"></label>
+          <label class="f"><span>併發數</span><input id="concBox" type="number" min="1" max="8" value="3"></label>
+          <label class="f"><span>重試次數</span><input id="retryBox" type="number" min="0" max="6" value="3"></label>
+          <label class="f"><span>每頁筆數</span><input id="perPageBox" type="number" min="10" max="200" step="10" value="100"></label>
+          <label class="f"><span>掃描上限（場/人）</span><input id="maxScanBox" type="number" min="20" step="20" value="400"></label>
+          <label class="f"><span>限流等待上限（ms）</span><input id="rlBox" type="number" min="2000" step="1000" value="20000"></label>
+        </div>
+      </details>
+
+      <details style="margin-top:10px">
+        <summary>計分權重（0 = 不計入總分）</summary>
+        <div class="grid" style="margin-top:10px">
+          <label class="f"><span>升級</span><input id="wUpgrade" type="number" min="0" max="5" step="0.5" value="1"></label>
+          <label class="f"><span>經濟</span><input id="wEconomy" type="number" min="0" max="5" step="0.5" value="1"></label>
+          <label class="f"><span>防守</span><input id="wDefense" type="number" min="0" max="5" step="0.5" value="1"></label>
+          <label class="f"><span>進攻</span><input id="wAttack" type="number" min="0" max="5" step="0.5" value="1"></label>
+          <label class="f"><span>合作</span><input id="wCoop" type="number" min="0" max="5" step="0.5" value="1"></label>
+          <label class="f"><span>策略</span><input id="wStrategy" type="number" min="0" max="5" step="0.5" value="1"></label>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>進度與日誌</h2><div class="spacer"></div>
+      <label class="sw"><input id="autoScroll" type="checkbox" checked>自動滾動</label>
+      <button id="clearLogBtn" class="ghost">清空</button>
+    </div>
+    <div class="card-body">
+      <div class="bar"><i id="bar"></i></div>
+      <div id="statusLine" class="status">待命</div>
+      <div id="logBox" class="log"></div>
+    </div>
+  </section>
+
+  <section id="resultWrap" class="card" style="display:none">
+    <div class="card-head"><h2>結果</h2><div class="spacer"></div>
+      <span class="hint">點欄位排序；點玩家名看逐場明細</span></div>
+    <div class="card-body">
+      <div id="chips" class="chips"></div>
+      <div id="gradeBoard" class="gboard"></div>
+      <div class="note">
+        資料來源：<b>比賽列表</b>（勝負、文明、時長、隊友合作紀錄）＋ <b>回放分析 API</b>（升城／升帝時間、村民與軍事生產、建築、資源時間軸、eAPM）＋ <b>未排名生涯統計</b>（文明使用次數）。
+        每項能力以全體達標玩家做組內百分位換算成 0–10 分，六項合計 60 分；等級按總分排名平均分配人數。<br>
+        計分組成：<b>升級</b>＝平均升城＋平均升帝｜<b>經濟</b>＝村民/分＋村民@10/15/20/25/35/40/45/50分＋資源存量/分｜<b>防守</b>＝出兵/分＋士兵總產＋士兵@10/15/20/25/30/35/40/45/50分＋出兵排名＋兵種數｜<b>進攻</b>＝出兵/分＋士兵總產＋士兵@10/15/20/25/30/35/40/45/50分＋出兵排名｜<b>合作</b>＝隊友平均勝率＋合格隊友人數＋勝率＋最大連敗（反向）｜<b>策略</b>＝文明種類＋兵種數＋最大連勝。每項平均百分位 ×10，六項合計 60 分。<br>
+        所有「平均」都用去極端值平均：該指標有效場數 &lt;10 時去掉最大、最小各 1 場；10–29 場各去 2 場；≥30 場各去 3 場（避免棄賽、亂打等異常場拉歪平均）。<br>隊友人數與勝率由「隊友統計掃描場次」往回數比賽累積，不再受 API 只回 10 位隊友的限制。
+        <b>aoe2insights</b> 的 frequent-teammates 頁有 Cloudflare 人機驗證且不開放跨網域讀取，網頁程式無法直接抓，所以這裡改為自行掃描比賽列表（把掃描場次調大就更接近那頁的生涯數字）。
+        「最高村民」「最多士兵」為單場生產總量的近似值（回放不含單位死亡事件），僅供相對比較。
+      </div>
+      <div class="tablewrap"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+    </div>
+  </section>
+</main>
+
+<div id="drawerMask" class="drawer-mask"></div>
+<aside id="drawer" class="drawer">
+  <header><h3 id="drawerTitle">玩家</h3><button id="drawerClose" class="ghost">關閉</button></header>
+  <div id="drawerBody" class="body"></div>
+</aside>
+
+<script>/* ===== AOE2 Zion 分析核心（純邏輯，可 Node 測試） ===== */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.AOE = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const IDS = [24121633, 3809169, 20365578, 3063890, 4367736, 24527145, 786738, 5660439,
+    6375550, 2695232, 11483603, 2580611, 3059665, 6280950, 24027158, 4331795,
+    24032519, 19199879, 3016942, 24558485, 24541416, 23840162, 14224945, 6227722,
+    3350939, 23860886, 24015723, 3001561, 6303055, 2577839, 24040280, 3343158,
+    4353990, 23912046, 4204172, 23885707, 8750536];
+
+  const DEFAULTS = {
+    profileIds: IDS.slice(),
+    recentPerPlayer: 8,
+    analysisPerPlayer: 8,
+    maxAnalysisMatches: 60,
+    minMatches: 5,
+    minMinutes: 20,
+    timeBasis: 'game',
+    nameKeywords: 'zion',
+    leaderboard: 'any',
+    teamFilter: 'any',
+    days: 0,
+    civThreshold: 10,
+    mateThreshold: 10,
+    mateScan: 1200,
+    gradeCount: 6,
+    timeoutMs: 45000,
+    delayMs: 400,
+    concurrency: 3,
+    retries: 3,
+    perPage: 100,
+    maxScan: 600,
+    rateLimitWaitMs: 20000,
+    speedFallback: 1.7,
+    baseUrl: 'https://data.aoe2companion.com/api',
+    weights: { upgrade: 1, economy: 1, defense: 1, attack: 1, coop: 1, strategy: 1 }
+  };
+
+  /* ---------- 時間工具 ---------- */
+  function sec(ts) {
+    if (ts === null || ts === undefined || ts === '') return null;
+    const s = String(ts);
+    if (/^\d+(\.\d+)?$/.test(s)) return parseFloat(s);
+    const p = s.split(':');
+    if (p.length < 2) return null;
+    let x = parseFloat(p.pop());
+    const m = parseInt(p.pop(), 10) || 0;
+    const h = p.length ? (parseInt(p.pop(), 10) || 0) : 0;
+    const v = h * 3600 + m * 60 + x;
+    return isFinite(v) ? v : null;
+  }
+  function mmss(v) {
+    if (typeof v !== 'number' || !isFinite(v) || v <= 0) return '—';
+    const t = Math.round(v);
+    return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+  }
+
+  /* ---------- 解析回放分析 ---------- */
+  const RE_VILLAGER = /^villager$/i;
+  /* 各時點（遊戲內分鐘）統計：村民、士兵 */
+  const VIL_AT = [10, 15, 20, 25, 35, 40, 45, 50];
+  const MIL_AT = [10, 15, 20, 25, 30, 35, 40, 45, 50];
+  const RE_CIVIL = /^(villager|trade cart|trade cog|fishing ship|transport ship|relic|king|sheep|turkey|goat|cow|pig|llama|water buffalo|penguin|flare)$/i;
+
+  /* 同一動作在錄像重連／存檔還原時會被重複記錄（時間戳完全相同）：去重，避免產量翻倍 */
+  function dedupeQ(arr) {
+    const seen = new Set(), out = [];
+    for (const x of (arr || [])) {
+      const k = String(x.unit || x.building || '') + '|' + String(x.timestamp);
+      if (seen.has(k)) continue;
+      seen.add(k); out.push(x);
+    }
+    return out;
+  }
+
+  function extractAnalysis(analysis, speedFactor) {
+    const sf = speedFactor && isFinite(speedFactor) && speedFactor > 0 ? speedFactor : DEFAULTS.speedFallback;
+    const durReal = sec(analysis && analysis.duration) || 0;
+    const gameSec = durReal * sf;
+    const out = [];
+    const players = (analysis && analysis.players) || [];
+    for (const p of players) {
+      const pid = Number(p.profileId);
+      if (!pid) continue;
+      const units = dedupeQ(p.queuedUnits);
+      let villagers = 0, military = 0;
+      const types = {};
+      for (const q of units) {
+        const nm = String(q.unit || '').trim();
+        const a = Number(q.amount) > 0 ? Number(q.amount) : 1;
+        if (RE_VILLAGER.test(nm)) villagers += a;
+        else if (RE_CIVIL.test(nm)) { /* 貿易、漁船、運輸、遺跡、動物 不計 */ }
+        else { military += a; types[nm] = (types[nm] || 0) + a; }
+      }
+      const bld = dedupeQ(p.queuedBuildings).length;
+      const walls = dedupeQ(p.queuedWalls).length;
+      /* 村民生產時間軸（實際秒），用來算「第 20 分鐘村民數」與「達到 100 村民時間」 */
+      const vilSeries = [];
+      for (const q of units) {
+        if (!RE_VILLAGER.test(String(q.unit || '').trim())) continue;
+        const t = sec(q.timestamp);
+        if (t === null) continue;
+        vilSeries.push([t, Number(q.amount) > 0 ? Number(q.amount) : 1]);
+      }
+      vilSeries.sort((a, b) => a[0] - b[0]);
+      /* 軍事單位生產時間軸（同樣用實際秒），算「第 20 分鐘出兵數」與「達到 50 兵時間」 */
+      const milSeries = [];
+      for (const q of units) {
+        const nm = String(q.unit || '').trim();
+        if (RE_VILLAGER.test(nm) || RE_CIVIL.test(nm)) continue;
+        const t = sec(q.timestamp);
+        if (t === null) continue;
+        milSeries.push([t, Number(q.amount) > 0 ? Number(q.amount) : 1]);
+      }
+      milSeries.sort((a, b) => a[0] - b[0]);
+      const ts = p.timeseries || [];
+      let resSum = 0, resN = 0;
+      for (const s of ts) if (typeof s.totalResources === 'number') { resSum += s.totalResources; resN++; }
+      const resAvg = resN ? resSum / resN : null;
+      let feudal = null, castle = null, imperial = null;
+      for (const t of (p.queuedTechs || [])) {
+        const nm = String(t.unit || '');
+        const v = sec(t.timestamp);
+        if (v === null) continue;
+        if (nm === 'Feudal Age' && feudal === null) feudal = v;
+        else if (nm === 'Castle Age' && castle === null) castle = v;
+        else if (nm === 'Imperial Age' && imperial === null) imperial = v;
+      }
+      const epm = p.eapmPerMinute || {};
+      let eapmMaxM = 0;
+      for (const k of Object.keys(epm)) {
+        const v = Number(epm[k]);
+        if (isFinite(v) && v > eapmMaxM) eapmMaxM = v;
+      }
+      out.push({
+        pid, name: p.name || String(pid), civ: p.civilization || '', winner: !!p.winner,
+        feudalReal: feudal, castleReal: castle, imperialReal: imperial,
+        villagers, military, unitTypes: Object.keys(types).length, unitTypeList: types,
+        buildings: bld, walls: walls, vilSeries, milSeries,
+        resAvg, eapm: typeof p.eapm === 'number' ? p.eapm : null, eapmMaxMin: eapmMaxM,
+        chat: (p.chat || []).length, resigned: !!p.resignation
+      });
+    }
+    for (const r of out) {
+      r.durReal = durReal; r.gameSec = gameSec; r.sf = sf;
+      r.gameMin = gameSec > 0 ? gameSec / 60 : null;
+      r.castleGame = r.castleReal === null ? null : r.castleReal * sf;
+      r.imperialGame = r.imperialReal === null ? null : r.imperialReal * sf;
+      r.castleVal = r.castleGame === null ? gameSec : r.castleGame;
+      r.imperialVal = r.imperialGame === null ? gameSec : r.imperialGame;
+      r.vilPerMin = r.gameMin ? r.villagers / r.gameMin : null;
+      r.milPerMin = r.gameMin ? r.military / r.gameMin : null;
+      /* 各時點（遊戲內分鐘）已生產數量；場次在那分鐘之前已結束就記 null（不把終局數字當成該時點） */
+      const endedMin = r.gameMin || 0;
+      for (const t of VIL_AT) {
+        const cut = t * 60 / sf;
+        let s = 0;
+        for (const [ts2, a] of (r.vilSeries || [])) { if (ts2 <= cut) s += a; else break; }
+        r['vilA' + t] = endedMin >= t ? s : null;
+      }
+      for (const t of MIL_AT) {
+        const cut = t * 60 / sf;
+        let s = 0;
+        for (const [ts2, a] of (r.milSeries || [])) { if (ts2 <= cut) s += a; else break; }
+        r['milA' + t] = endedMin >= t ? s : null;
+      }
+      /* 生產累積達到 100 村民的遊戲內時間（沒有到就 null） */
+      let cum = 0, t100 = null;
+      for (const [t2, a] of (r.vilSeries || [])) { cum += a; if (cum >= 100) { t100 = t2 * sf; break; } }
+      r.vil100 = t100;
+      /* 生產累積達到 50 個軍事單位的遊戲內時間（沒有到就 null） */
+      let mcum = 0, m50 = null;
+      for (const [t2, a] of (r.milSeries || [])) { mcum += a; if (mcum >= 50) { m50 = t2 * sf; break; } }
+      r.mil50 = m50;
+    }
+    rankWithin(out, 'resAvg', 'rankRes');
+    rankWithin(out, 'buildings', 'rankBld');
+    rankWithin(out, 'military', 'rankMil');
+    rankWithin(out, 'villagers', 'rankVil');
+    return { durReal, gameSec, sf, players: out };
+  }
+
+  function rankWithin(arr, key, field) {
+    const valid = arr.filter(x => typeof x[key] === 'number' && isFinite(x[key]));
+    valid.sort((a, b) => b[key] - a[key]);
+    let i = 0;
+    while (i < valid.length) {
+      let j = i;
+      while (j + 1 < valid.length && valid[j + 1][key] === valid[i][key]) j++;
+      const rk = (i + j) / 2 + 1;
+      for (let k = i; k <= j; k++) valid[k][field] = rk;
+      i = j + 1;
+    }
+    for (const x of arr) if (x[field] === undefined) x[field] = null;
+  }
+
+  /* ---------- 比賽是否符合條件 ---------- */
+  function evalMatch(m, pid, st) {
+    if (!m || !m.matchId) return null;
+    const started = new Date(m.started).getTime();
+    const finished = new Date(m.finished).getTime();
+    if (!isFinite(started) || !isFinite(finished) || finished <= started) return null;
+    if (st.sinceMs && started < st.sinceMs) return null;
+    const lb = m.leaderboard || '';
+    if (st.leaderboard === 'unranked' && lb !== 'unranked') return null;
+    if (st.leaderboard === 'ranked' && lb !== 'ranked') return null;
+    if (st.kwRe && !st.kwRe.test(m.name || '')) return null;
+    const sf = m.speedFactor && m.speedFactor > 0 ? m.speedFactor : DEFAULTS.speedFallback;
+    const realSec = (finished - started) / 1000;
+    const gameSec = realSec * sf;
+    const gate = (st.timeBasis === 'real' ? realSec : gameSec) / 60;
+    if (gate < st.minMinutes) return null;
+    const teams = m.teams || [];
+    const players = [];
+    let me = null;
+    for (const t of teams) {
+      for (const p of (t.players || [])) {
+        if ((p.status || 'player') !== 'player') continue;
+        const rec = {
+          pid: Number(p.profileId), name: p.name || '', civ: p.civName || p.civ || '',
+          won: !!p.won, team: t.teamId, rating: p.rating
+        };
+        players.push(rec);
+        if (rec.pid === Number(pid)) me = rec;
+      }
+    }
+    if (!me) return null;
+    const size = Math.max.apply(null, teams.map(t => (t.players || []).filter(p => (p.status || 'player') === 'player').length).concat([0]));
+    if (st.teamFilter === 'solo' && size > 1) return null;
+    if (st.teamFilter === 'team' && size < 2) return null;
+    return {
+      matchId: m.matchId, started, name: m.name || '', map: m.mapName || '',
+      leaderboard: lb, sf, realSec, gameSec, teamSize: size, players, me
+    };
+  }
+
+  /* 從比賽列表累積「隊友合作紀錄」：未排名團隊戰、同隊隊友的場數與勝場
+     （companion 的 stats.allies 固定只回 10 位，自己數才不會被截斷） */
+  function collectMates(m, pid, mates) {
+    if ((m.leaderboard || '') !== 'unranked') return;
+    const teams = m.teams || [];
+    if (teams.length < 2) return;
+    let mine = null;
+    for (const t of teams) {
+      for (const p of (t.players || [])) {
+        if ((p.status || 'player') !== 'player') continue;
+        if (Number(p.profileId) === Number(pid)) { mine = { team: t, self: p }; break; }
+      }
+      if (mine) break;
+    }
+    if (!mine) return;
+    const mates_on = (mine.team.players || []).filter(p => (p.status || 'player') === 'player' && Number(p.profileId) !== Number(pid));
+    if (!mates_on.length) return;
+    const won = !!mine.self.won;
+    for (const p of mates_on) {
+      const id = Number(p.profileId);
+      if (!id) continue;
+      let e = mates.get(id);
+      if (!e) { e = { profileId: id, name: p.name || String(id), games: 0, wins: 0 }; mates.set(id, e); }
+      e.games++;
+      if (won) e.wins++;
+      e.name = p.name || e.name;
+    }
+  }
+
+  /* ---------- 網路層 ---------- */
+  function makeCtx(settings, hooks) {
+    const st = {
+      ...DEFAULTS, ...settings,
+      weights: { ...DEFAULTS.weights, ...(settings && settings.weights || {}) }
+    };
+    st.sinceMs = st.days > 0 ? Date.now() - st.days * 86400000 : 0;
+    st.kwRe = st.nameKeywords ? new RegExp(st.nameKeywords.split(/[,;]+/).map(s => s.trim()).filter(Boolean)
+      .map(escRe).join('|'), 'i') : null;
+    const ctx = {
+      st, hooks,
+      abort: false,
+      inflight: 0, lastAt: 0,
+      pace: st.delayMs || 0,
+      stats: { requests: 0, bytes: 0, retries: 0, limited: 0 }
+    };
+    return ctx;
+  }
+  function escRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  async function gate(ctx, fn) {
+    const st = ctx.st;
+    while (ctx.inflight >= st.concurrency) await sleep(30);
+    const wait = ctx.lastAt + ctx.pace - Date.now();
+    if (wait > 0) await sleep(wait);
+    ctx.inflight++; ctx.lastAt = Date.now();
+    try { return await fn(); } finally { ctx.inflight--; }
+  }
+
+  async function fetchJson(ctx, path, opt) {
+    const st = ctx.st;
+    opt = opt || {};
+    const tries = opt.retries === undefined ? st.retries : opt.retries;
+    const url = /^https?:/.test(path) ? path : st.baseUrl + path;
+    let last = null;
+    for (let attempt = 0; attempt <= tries; attempt++) {
+      if (ctx.abort || (st._abortRef && st._abortRef.v)) throw new Error('已中止');
+      const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ac ? setTimeout(() => ac.abort(), st.timeoutMs) : null;
+      let res;
+      try {
+        res = await gate(ctx, () => fetch(url, { signal: ac ? ac.signal : undefined, headers: { 'Accept': 'application/json' } }));
+      } catch (e) {
+        if (timer) clearTimeout(timer);
+        last = e;
+        if (ctx.abort) throw new Error('已中止');
+        if (attempt >= tries) throw new Error('網絡錯誤：' + (e && e.message || e));
+        ctx.stats.retries++;
+        ctx.hooks.log('warn', '請求失敗（' + (e && e.name === 'AbortError' ? '逾時' : (e.message || e)) + '），' + (attempt + 1) + '/' + tries + ' 重試…');
+        await sleep(600 * (attempt + 1));
+        continue;
+      }
+      if (timer) clearTimeout(timer);
+      ctx.stats.requests++;
+      if (res.status === 403 || res.status === 429 || res.status === 503) {
+        ctx.stats.limited++;
+        const ra = parseInt(res.headers.get('Retry-After') || '0', 10);
+        const raMs = parseInt(res.headers.get('x-ratelimit-reset') || '0', 10);
+        const wait = Math.min(st.rateLimitWaitMs, Math.max(1500, ra ? ra * 1000 : raMs ? raMs * 1000 : 2000));
+        ctx.pace = Math.min(8000, Math.max(ctx.pace * 1.8, 600));
+        ctx.hooks.log('warn', 'API 限流（HTTP ' + res.status + '），先放慢至每 ' + Math.round(ctx.pace) + 'ms 一次，等待 ' + Math.round(wait / 1000) + ' 秒…');
+        await sleep(wait);
+        last = new Error('HTTP ' + res.status);
+        continue;
+      }
+      if (!res.ok) {
+        if (res.status >= 500 && attempt < tries) { ctx.stats.retries++; await sleep(800 * (attempt + 1)); last = new Error('HTTP ' + res.status); continue; }
+        throw new Error('HTTP ' + res.status + ' · ' + path);
+      }
+      let txt;
+      try { txt = await res.text(); } catch (e) { last = e; continue; }
+      ctx.stats.bytes += txt.length;
+      try { return JSON.parse(txt); } catch (e) { last = new Error('JSON 解析失敗'); await sleep(400); }
+      if (ctx.pace > st.delayMs) ctx.pace = Math.max(st.delayMs, ctx.pace * 0.9);
+    }
+    throw last || new Error('請求失敗');
+  }
+
+  async function pool(items, limit, worker) {
+    const list = items.slice();
+    const n = Math.max(1, Math.min(limit, list.length));
+    const runners = [];
+    for (let i = 0; i < n; i++) {
+      runners.push((async () => {
+        while (list.length) {
+          const it = list.shift();
+          await worker(it);
+        }
+      })());
+    }
+    await Promise.all(runners);
+  }
+
+  /* ---------- 主流程 ---------- */
+  async function run(settings, hooks) {
+    const ctx = makeCtx(settings, hooks || { log: () => {}, progress: () => {} });
+    const st = ctx.st;
+    const t0 = Date.now();
+    const P = new Map();
+    for (const id of st.profileIds) P.set(Number(id), { id: Number(id), name: String(id), clan: '', stats: null, candidates: [], analyzed: [], note: '' });
+
+    hooks.progress(0.01, '讀取玩家資料…');
+    /* 1) 玩家基本資料（每次 20 個） */
+    const ids = Array.from(P.keys());
+    const chunks = [];
+    for (let i = 0; i < ids.length; i += 20) chunks.push(ids.slice(i, i + 20));
+    let ci = 0;
+    await pool(chunks, 2, async (chunk) => {
+      ci++;
+      try {
+        const d = await fetchJson(ctx, '/profiles?profile_ids=' + chunk.join(','));
+        for (const pr of (d.profiles || [])) {
+          const rec = P.get(Number(pr.profileId));
+          if (!rec) continue;
+          rec.name = pr.name || rec.name;
+          rec.clan = pr.clan || '';
+          rec.country = pr.country || '';
+          rec.careerGames = pr.games || null;
+          rec.steamId = pr.steamId || '';
+        }
+        hooks.log('info', '玩家資料 ' + ci + '/' + chunks.length + ' 批（' + chunk.length + ' 個 ID）已載入');
+      } catch (e) {
+        hooks.log('err', '玩家資料批次失敗：' + e.message);
+      }
+    });
+
+    /* 2) 未排名生涯統計：文明使用次數、隊友合作次數 */
+    let pi = 0;
+    await pool(Array.from(P.values()), 2, async (rec) => {
+      pi++;
+      try {
+        const s = await fetchJson(ctx, '/profiles/' + rec.id + '/stats?leaderboard_id=unranked');
+        rec.stats = { civ: Array.isArray(s.civ) ? s.civ : [], allies: Array.isArray(s.allies) ? s.allies : [] };
+        hooks.log('info', '[' + pi + '/' + P.size + '] ' + rec.name + '（' + rec.id + '）生涯未排名統計已載入：文明 ' +
+          rec.stats.civ.length + ' 種、隊友 ' + rec.stats.allies.length + ' 人');
+      } catch (e) {
+        hooks.log('warn', '[' + pi + '/' + P.size + '] ' + rec.name + '（' + rec.id + '）生涯統計失敗：' + e.message);
+      }
+      hooks.progress(0.03 + 0.09 * (pi / P.size), '讀取生涯統計 ' + pi + '/' + P.size);
+    });
+
+    /* 3) 比賽列表（同時往回掃描，累積隊友合作紀錄） */
+    const candidates = new Map(); // matchId -> matchRec
+    const mateScan = Math.max(0, Number(st.mateScan) || 0);
+    const scanCap = Math.max(st.maxScan, mateScan);
+    let mi = 0;
+    await pool(Array.from(P.values()), 2, async (rec) => {
+      mi++;
+      let page = 1, scanned = 0, hit = 0, stop = false, candFull = false;
+      const mates = new Map();
+      while (!stop && page * st.perPage <= scanCap) {
+        let d;
+        try {
+          d = await fetchJson(ctx, '/matches?profile_ids=' + rec.id + '&page=' + page + '&per_page=' + st.perPage);
+        } catch (e) {
+          hooks.log('err', rec.name + ' 第 ' + page + ' 頁讀取失敗：' + e.message);
+          break;
+        }
+        const list = (d && d.matches) || [];
+        if (!list.length) break;
+        for (const m of list) {
+          scanned++;
+          /* 隊友統計：不受「納入場數」限制，只要還在隊友掃描範圍內就累積 */
+          if (mateScan > 0 && scanned <= mateScan) collectMates(m, rec.id, mates);
+          if (st.sinceMs && new Date(m.started).getTime() < st.sinceMs) { stop = true; break; }
+          if (candFull) continue;
+          const ev = evalMatch(m, rec.id, st);
+          if (!ev) continue;
+          if (!candidates.has(ev.matchId)) candidates.set(ev.matchId, ev);
+          hit++;
+          if (hit >= st.recentPerPlayer) candFull = true;
+        }
+        if (stop) break;
+        if (candFull && scanned >= mateScan) break;
+        if (list.length < st.perPage) break;
+        page++;
+      }
+      rec.mates = mates;
+      rec.mateScanned = scanned;
+      rec.candidates = Array.from(candidates.values()).filter(c => c.players.some(p => p.pid === rec.id));
+      const mateOver = Array.from(mates.values()).filter(x => x.games > st.mateThreshold).length;
+      hooks.log(hit ? 'ok' : 'warn', '[' + mi + '/' + P.size + '] ' + rec.name + '（' + rec.id + '）掃描 ' + scanned +
+        ' 場原始比賽 → 符合條件 ' + hit + ' 場｜隊友 ' + mates.size + ' 人（合作 > ' + st.mateThreshold + ' 次：' + mateOver + ' 人）');
+      hooks.progress(0.12 + 0.13 * (mi / P.size), '掃描比賽列表 ' + mi + '/' + P.size);
+    });
+
+    /* 4) 選出要抓回放分析的比賽：公平輪流，確保每位玩家都有場次 */
+    const all = Array.from(candidates.values()).sort((a, b) => b.started - a.started);
+    const perPlayer = new Map();          // pid -> 候選比賽（新→舊）
+    for (const rec of P.values()) perPlayer.set(rec.id, []);
+    for (const m of all) for (const p of m.players) if (perPlayer.has(p.pid)) perPlayer.get(p.pid).push(m);
+    const picked = [], pickedIds = new Set(), taken = new Map();
+    const cursor = new Map();
+    for (const pid of perPlayer.keys()) { taken.set(pid, 0); cursor.set(pid, 0); }
+    let added = true;
+    while (added && picked.length < st.maxAnalysisMatches) {
+      added = false;
+      /* 每輪先讓場次最少的玩家補一場 */
+      const order = Array.from(perPlayer.keys()).sort((a, b) => (taken.get(a) - taken.get(b)) || (a - b));
+      for (const pid of order) {
+        if (picked.length >= st.maxAnalysisMatches) break;
+        if (taken.get(pid) >= st.analysisPerPlayer) continue;
+        const list = perPlayer.get(pid);
+        let i = cursor.get(pid) || 0;
+        while (i < list.length && pickedIds.has(list[i].matchId)) i++;
+        cursor.set(pid, i);
+        if (i >= list.length) continue;
+        const m = list[i];
+        picked.push(m); pickedIds.add(m.matchId);
+        for (const p of m.players) if (taken.has(p.pid)) taken.set(p.pid, taken.get(p.pid) + 1);
+        added = true;
+      }
+    }
+    hooks.log('start', '共 ' + all.length + ' 場符合條件的比賽；選出 ' + picked.length + ' 場抓取回放分析（每位玩家上限 ' +
+      st.analysisPerPlayer + ' 場、全域上限 ' + st.maxAnalysisMatches + ' 場、每場約 5–7 MB）');
+
+    /* 5) 逐場抓回放分析 */
+    let done = 0;
+    await pool(picked, st.concurrency, async (m) => {
+      if (ctx.abort || (st._abortRef && st._abortRef.v)) return;
+      let an;
+      try {
+        an = await fetchJson(ctx, '/matches/' + m.matchId + '/analysis', { retries: 1 });
+      } catch (e) {
+        done++;
+        hooks.log('err', '回放分析 ' + done + '/' + picked.length + ' · ' + m.matchId + '（' + m.name + '）失敗：' + e.message);
+        return;
+      }
+      const parsed = extractAnalysis(an, m.sf);
+      m.analysis = parsed;
+      done++;
+      /* 中途棄賽／重開／觀戰等異常短場：整場剔除，避免拉歪每分鐘指標與升城均值 */
+      const basisMin = (st.timeBasis === 'real' ? parsed.durReal : parsed.gameSec) / 60;
+      if (!(basisMin >= st.minMinutes)) {
+        hooks.log('warn', '× 略過 ' + m.matchId + '（' + (m.name || '?') + '）收錄時長 ' + mmss(parsed.gameSec) +
+          '（實際 ' + mmss(parsed.durReal) + '）未達門檻 ' + st.minMinutes + ' 分鐘');
+        return;
+      }
+      const byId = new Map(parsed.players.map(x => [x.pid, x]));
+      for (const pr of m.players) {
+        if (!P.has(pr.pid)) continue;
+        const rec = P.get(pr.pid);
+        const s = byId.get(pr.pid);
+        if (!s) { hooks.log('warn', '▸ ' + rec.name + ' 在回放 ' + m.matchId + ' 中找不到資料'); continue; }
+        rec.analyzed = rec.analyzed.filter(x => x.matchId !== m.matchId);
+        s.matchId = m.matchId; s.started = m.started; s.matchName = m.name; s.map = m.map;
+        s.won = s.winner; s.civ = s.civ || pr.civ; s.teamSize = m.teamSize;
+        rec.analyzed.push(s);
+      }
+      /* log：每位玩家第幾場 */
+      for (const pr of m.players) {
+        if (!P.has(pr.pid)) continue;
+        const rec = P.get(pr.pid);
+        const s = byId.get(pr.pid);
+        if (!s) continue;
+        rec.analyzed.sort((a, b) => b.started - a.started);
+        const idx = rec.analyzed.findIndex(x => x.matchId === m.matchId) + 1;
+        hooks.log('match', '▸ ' + rec.name + '（' + rec.id + '）第 ' + idx + '/' + rec.analyzed.length + ' 場｜' +
+          (m.name || '?') + '｜' + mmss(parsed.gameSec) + '｜' + (s.civ || '?') + '｜' + (s.won ? '勝' : '敗') +
+          '｜升城 ' + mmss(s.castleGame) + '｜升帝 ' + mmss(s.imperialGame) +
+          '｜村民 ' + s.villagers + '｜軍事 ' + s.military + '｜兵種 ' + s.unitTypes +
+          '｜建築 ' + s.buildings + '｜資源存量 ' + (s.resAvg === null ? '—' : Math.round(s.resAvg)) +
+          '｜eAPM ' + (s.eapm === null ? '—' : Math.round(s.eapm)));
+      }
+      hooks.log('info', '回放分析 ' + done + '/' + picked.length + ' · ' + m.matchId + ' 完成（' + parsed.players.length + ' 名玩家、' +
+        (ctx.stats.bytes / 1048576).toFixed(1) + ' MB 已下載）');
+      hooks.progress(0.25 + 0.6 * (done / Math.max(1, picked.length)), '回放分析 ' + done + '/' + picked.length);
+    });
+
+    /* 6) 彙總 */
+    hooks.progress(0.88, '彙總與計分…');
+    const rows = [];
+    for (const rec of P.values()) {
+      rec.analyzed = (rec.analyzed || []).sort((a, b) => b.started - a.started);
+      rows.push(buildStats(rec, st));
+    }
+    scoreAll(rows, st);
+    const meta = {
+      players: P.size, graded: rows.filter(r => !r.dq).length,
+      matches: rows.reduce((a, r) => a + r.games, 0),
+      analysed: picked.length,
+      candidates: all.length,
+      bytes: ctx.stats.bytes, requests: ctx.stats.requests,
+      retries: ctx.stats.retries, limited: ctx.stats.limited,
+      elapsed: Math.round((Date.now() - t0) / 1000)
+    };
+    hooks.progress(1, '完成');
+    return { rows, meta, settings: st };
+  }
+
+  /* ---------- 單一玩家彙總 ---------- */
+  const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  /* 去極端值平均：場數 <10 去最大最小各 1，10–29 各 2，>=30 各 3 */
+  function trimMean(vals) {
+    const a = (vals || []).filter(v => typeof v === 'number' && isFinite(v));
+    const n = a.length;
+    if (!n) return null;
+    if (n < 3) return mean(a);
+    a.sort((x, y) => x - y);
+    const k = Math.min(n < 10 ? 1 : (n < 30 ? 2 : 3), Math.floor((n - 1) / 2));
+    return mean(k ? a.slice(k, n - k) : a);
+  }
+  const num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
+
+  function buildStats(rec, st) {
+    const ms = (rec.analyzed || []).slice().sort((a, b) => b.started - a.started);
+    const n = ms.length;
+    const r = {
+      id: rec.id, name: rec.name, clan: rec.clan, country: rec.country || '',
+      games: n, matches: ms, hits: (rec.candidates || []).length,
+      dq: n < st.minMatches, dqReason: n < st.minMatches ? '已分析場數 ' + n + ' < ' + st.minMatches : ''
+    };
+    r.wins = ms.filter(m => m.won).length;
+    r.winRate = n ? r.wins / n : null;
+    /* 連敗 / 連勝（由新到舊計算，找最長） */
+    let curLose = 0, maxLose = 0, curWin = 0, maxWin = 0;
+    for (let i = ms.length - 1; i >= 0; i--) {
+      if (ms[i].won) { curWin++; curLose = 0; } else { curLose++; curWin = 0; }
+      if (curLose > maxLose) maxLose = curLose;
+      if (curWin > maxWin) maxWin = curWin;
+    }
+    r.maxLoseStreak = maxLose; r.maxWinStreak = maxWin;
+    r.avgGameMin = trimMean(ms.map(m => m.gameSec / 60));
+    r.avgRealMin = trimMean(ms.map(m => m.durReal / 60));
+
+    /* 平均升城／升帝：只計真的有升上去的場次（未升的場次用整場時長代入會嚴重拉高均值） */
+    const castle = ms.map(m => m.castleGame).filter(v => typeof v === 'number' && isFinite(v));
+    const imperial = ms.map(m => m.imperialGame).filter(v => typeof v === 'number' && isFinite(v));
+    r.castle = trimMean(castle); r.imperial = trimMean(imperial);
+    r.castleN = castle.length; r.imperialN = imperial.length;
+    r.feudal = trimMean(ms.map(m => m.feudalReal === null ? null : m.feudalReal * m.sf));
+    r.castleRate = n ? ms.filter(m => m.castleGame !== null).length / n : null;
+    r.imperialRate = n ? ms.filter(m => m.imperialGame !== null).length / n : null;
+
+    r.vilPerMin = trimMean(ms.map(m => num(m.vilPerMin)));
+    r.vilMax = trimMean(ms.map(m => m.villagers));
+    for (const t of VIL_AT) r['vilA' + t] = trimMean(ms.map(m => num(m['vilA' + t])));
+    const v100 = ms.map(m => m.vil100).filter(v => typeof v === 'number' && isFinite(v));
+    r.vil100 = trimMean(v100);
+    r.vil100Rate = n ? v100.length / n : null;
+    r.resAvg = trimMean(ms.map(m => num(m.resAvg)));
+    r.resRank = trimMean(ms.map(m => num(m.rankRes)));
+    r.bld = trimMean(ms.map(m => m.buildings + m.walls));
+    r.bldRank = trimMean(ms.map(m => num(m.rankBld)));
+    r.milPerMin = trimMean(ms.map(m => num(m.milPerMin)));
+    r.milMax = trimMean(ms.map(m => m.military));
+    for (const t of MIL_AT) r['milA' + t] = trimMean(ms.map(m => num(m['milA' + t])));
+    const m50 = ms.map(m => m.mil50).filter(v => typeof v === 'number' && isFinite(v));
+    r.mil50 = trimMean(m50);
+    r.mil50Rate = n ? m50.length / n : null;
+    r.milRank = trimMean(ms.map(m => num(m.rankMil)));
+    r.unitTypes = trimMean(ms.map(m => m.unitTypes));
+    r.eapm = trimMean(ms.map(m => num(m.eapm)));
+    r.eapmPeak = trimMean(ms.map(m => num(m.eapmMaxMin)));
+
+    /* 文明使用（未排名生涯，> 門檻 才算一種） */
+    const civs = (rec.stats && rec.stats.civ || []).filter(c => (c.games || 0) > 0);
+    r.civAll = civs.slice().sort((a, b) => b.games - a.games);
+    r.civVariety = civs.filter(c => (c.games || 0) > st.civThreshold).length;
+    r.civGames = civs.reduce((a, c) => a + (c.games || 0), 0);
+
+    /* 隊友（合作 > 門檻）：優先用手動掃描的完整名單（無 10 人上限），沒有才退回 API 的 allies */
+    let matePool;
+    if (rec.mates && rec.mates.size) {
+      matePool = Array.from(rec.mates.values());
+      r.mateSource = 'scan';
+      r.mateScanned = rec.mateScanned || null;
+    } else {
+      matePool = (rec.stats && rec.stats.allies || []).map(a => ({ profileId: a.profileId, name: a.name, games: a.games || 0, wins: a.wins || 0 }));
+      r.mateSource = 'api';
+    }
+    r.mateAll = matePool.slice().sort((a, b) => b.games - a.games);
+    const allies = matePool.filter(a => (a.games || 0) > st.mateThreshold);
+    r.allies = allies.slice().sort((a, b) => b.games - a.games);
+    r.mateCount = allies.length;
+    const tg = allies.reduce((a, x) => a + (x.games || 0), 0);
+    const tw = allies.reduce((a, x) => a + (x.wins || 0), 0);
+    r.mateAvgWinRate = tg ? tw / tg : (allies.length ? mean(allies.map(a => (a.wins || 0) / Math.max(1, a.games))) : null);
+
+    return r;
+  }
+
+  /* ---------- 計分 ---------- */
+  const VIL_AT_M = VIL_AT.map(t => ['vilA' + t, 1]);
+  const MIL_AT_M = MIL_AT.map(t => ['milA' + t, 1]);
+  const CATS = [
+    { key: 'upgrade', label: '升級', metrics: [['castle', -1], ['imperial', -1]] },
+    { key: 'economy', label: '經濟', metrics: [['vilPerMin', 1]].concat(VIL_AT_M, [['resAvg', 1]]) },
+    { key: 'defense', label: '防守', metrics: [['milPerMin', 1], ['milMax', 1]].concat(MIL_AT_M, [['milRank', -1], ['unitTypes', 1]]) },
+    { key: 'attack', label: '進攻', metrics: [['milPerMin', 1], ['milMax', 1]].concat(MIL_AT_M, [['milRank', -1]]) },
+    { key: 'coop', label: '合作', metrics: [['mateAvgWinRate', 1], ['mateCount', 1], ['winRate', 1], ['maxLoseStreak', -1]] },
+    { key: 'strategy', label: '策略', metrics: [['civVariety', 1], ['unitTypes', 1], ['maxWinStreak', 1]] }
+  ];
+
+  function percentiles(rows, key, dir) {
+    const vals = rows.filter(r => typeof r[key] === 'number' && isFinite(r[key]));
+    const n = vals.length;
+    const map = new Map();
+    if (!n) return map;
+    if (n === 1) { map.set(vals[0].id, 0.5); return map; }
+    for (const a of vals) {
+      let better = 0, equal = 0;
+      for (const b of vals) {
+        if (b === a) continue;
+        if (dir > 0 ? b[key] > a[key] : b[key] < a[key]) better++;
+        else if (b[key] === a[key]) equal++;
+      }
+      map.set(a.id, 1 - (better + equal / 2) / (n - 1));
+    }
+    return map;
+  }
+
+  function scoreAll(rows, st) {
+    const cohort = rows.filter(r => !r.dq);
+    for (const r of rows) { r.scores = {}; r.catRank = {}; r.total = null; r.totalPct = null; }
+    if (!cohort.length) { for (const r of rows) r.grade = '—'; return rows; }
+    const pctMaps = {}, flat = {};
+    for (const c of CATS) {
+      for (const [k, d] of c.metrics) {
+        if (!pctMaps[k]) {
+          pctMaps[k] = percentiles(cohort, k, d);
+          const vals = cohort.map(r => r[k]).filter(v => typeof v === 'number' && isFinite(v));
+          /* 全組同值（例如所有玩家剛好都只有同一個合格隊友數）→ 無鑑別力，不拉低該項分數 */
+          flat[k] = vals.length < 2 || Math.max.apply(null, vals) === Math.min.apply(null, vals);
+        }
+      }
+    }
+    for (const r of cohort) {
+      let sumW = 0, sumS = 0;
+      for (const c of CATS) {
+        const parts = [];
+        for (const [k] of c.metrics) {
+          const m = pctMaps[k];
+          if (flat[k]) continue;
+          if (m.has(r.id)) parts.push(m.get(r.id));
+        }
+        const sc = parts.length ? (parts.reduce((a, b) => a + b, 0) / parts.length) * 10 : 5;
+        r.scores[c.key] = sc;
+        const w = st.weights[c.key] === undefined ? 1 : Number(st.weights[c.key]);
+        if (w > 0) { sumW += w; sumS += sc * w; }
+      }
+      r.total = sumW ? (sumS / sumW) * 6 : 0;
+      r.totalPct = r.total / 6;
+    }
+    /* 各類排名 */
+    for (const c of CATS) {
+      const arr = cohort.filter(r => typeof r.scores[c.key] === 'number').sort((a, b) => b.scores[c.key] - a.scores[c.key]);
+      let i = 0;
+      while (i < arr.length) {
+        let j = i;
+        while (j + 1 < arr.length && arr[j + 1].scores[c.key] === arr[i].scores[c.key]) j++;
+        const rk = (i + j) / 2 + 1;
+        for (let k = i; k <= j; k++) arr[k].catRank[c.key] = rk;
+        i = j + 1;
+      }
+    }
+    /* 總分排名 */
+    const sorted = cohort.slice().sort((a, b) => b.total - a.total || a.id - b.id);
+    let i = 0;
+    while (i < sorted.length) {
+      let j = i;
+      while (j + 1 < sorted.length && Math.abs(sorted[j + 1].total - sorted[i].total) < 1e-9) j++;
+      const rk = (i + j) / 2 + 1;
+      for (let k = i; k <= j; k++) sorted[k].totalRank = rk;
+      i = j + 1;
+    }
+    /* 等級：按總分排名平均分配人數（同分同名次，取平均位置定級） */
+    const n = sorted.length, G = Math.max(2, Math.min(10, st.gradeCount | 0 || 6));
+    const labels = 'ABCDEFGHIJ'.split('');
+    let i2 = 0;
+    while (i2 < n) {
+      let j = i2;
+      while (j + 1 < n && Math.abs(sorted[j + 1].total - sorted[i2].total) < 1e-9) j++;
+      const pos = (i2 + j) / 2;
+      const gi = n >= G ? Math.min(G - 1, Math.floor(pos * G / n))
+        : (n === 1 ? 0 : Math.round(pos / (n - 1) * (G - 1)));
+      for (let k = i2; k <= j; k++) sorted[k].grade = labels[gi];
+      i2 = j + 1;
+    }
+    for (const r of rows) {
+      if (r.dq) r.grade = '—';
+      if (!r.totalRank) r.totalRank = null;
+      if (!r.catRank) r.catRank = {};
+    }
+    return rows;
+  }
+
+  /* ---------- CSV ---------- */
+  function toCSV(rows) {
+    const head = ['排名', '等級', '玩家', 'Clan', 'Profile ID', '計分場數', '總分(60)', '升級分', '經濟分', '防守分', '進攻分', '合作分', '策略分',
+      '平均升城(MM:SS)', '平均升帝(MM:SS)', '村民/分']
+      .concat(VIL_AT.map(t => '村民@' + t + '分'))
+      .concat(['村民總產', '資源存量/分', '建築物數', '建築排名', '出兵/分', '士兵總產'])
+      .concat(MIL_AT.map(t => '士兵@' + t + '分'))
+      .concat(['出兵排名', '兵種數', '平均eAPM', '勝率', '最大連敗', '最大連勝', '隊友平均勝率', '合格隊友數', '文明種類']);
+    const q = v => {
+      if (v === null || v === undefined) return '';
+      const s = String(v);
+      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const lines = [head.join(',')];
+    for (const r of rows) {
+      lines.push([
+        r.totalRank || '', r.grade || '', r.name, r.clan || '', r.id, r.games,
+        r.total === null ? '' : r.total.toFixed(1),
+        ...['upgrade', 'economy', 'defense', 'attack', 'coop', 'strategy'].map(k => r.scores && r.scores[k] !== undefined ? r.scores[k].toFixed(1) : ''),
+        mmss(r.castle), mmss(r.imperial),
+        r.vilPerMin === null ? '' : r.vilPerMin.toFixed(2)
+      ].concat(VIL_AT.map(t => r['vilA' + t] === null || r['vilA' + t] === undefined ? '' : Math.round(r['vilA' + t])))
+        .concat([
+          r.vilMax === null ? '' : r.vilMax.toFixed(0),
+          r.resAvg === null ? '' : r.resAvg.toFixed(0),
+          r.bld === null ? '' : r.bld.toFixed(1),
+          r.bldRank === null ? '' : r.bldRank.toFixed(1),
+          r.milPerMin === null ? '' : r.milPerMin.toFixed(2),
+          r.milMax === null ? '' : r.milMax.toFixed(0)
+        ])
+        .concat(MIL_AT.map(t => r['milA' + t] === null || r['milA' + t] === undefined ? '' : Math.round(r['milA' + t])))
+        .concat([
+          r.milRank === null ? '' : r.milRank.toFixed(1),
+          r.unitTypes === null ? '' : r.unitTypes.toFixed(1),
+          r.eapm === null ? '' : r.eapm.toFixed(0),
+          r.winRate === null ? '' : (r.winRate * 100).toFixed(1) + '%',
+          r.maxLoseStreak, r.maxWinStreak,
+          r.mateAvgWinRate === null ? '' : (r.mateAvgWinRate * 100).toFixed(1) + '%',
+          r.mateCount, r.civVariety
+        ]).map(q).join(','));
+    }
+    return '\ufeff' + lines.join('\r\n');
+  }
+
+  return { DEFAULTS, IDS, run, extractAnalysis, buildStats, scoreAll, toCSV, mmss, sec, rankWithin };
+});
+</script>
+<script>/* ===== UI 層 ===== */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const A = window.AOE;
+  const LSKEY = 'aoe2-zion-analyzer-v3-settings';
+  const VIL_T = [10, 15, 20, 25, 35, 40, 45, 50];
+  const MIL_T = [10, 15, 20, 25, 30, 35, 40, 45, 50];
+
+  const COLS = [
+    { k: 'name', t: '玩家', g: '', type: 'name', w: 200 },
+    { k: 'grade', t: '等級', g: '評分', type: 'grade', title: '按總分排名後，平均分配人數的等級（A 最好）' },
+    { k: 'total', t: '總分', g: '評分', fmt: v => v === null ? '—' : v.toFixed(1) + '<small>/60</small>', title: '六項能力加權平均 ×6 = 60 分制' },
+    { k: 'upgrade', t: '升級', g: '評分', fmt: f1, title: '平均升城時間 + 平均升帝時間（同組百分位）' },
+    { k: 'economy', t: '經濟', g: '評分', fmt: f1, title: '村民/分、8 個村民時間點（10–50 分）、資源存量/分' },
+    { k: 'defense', t: '防守', g: '評分', fmt: f1, title: '出兵/分、士兵總產、9 個士兵時間點（10–50 分）、出兵排名、兵種數' },
+    { k: 'attack', t: '進攻', g: '評分', fmt: f1, title: '出兵/分、士兵總產、9 個士兵時間點（10–50 分）、出兵排名' },
+    { k: 'coop', t: '合作', g: '評分', fmt: f1, title: '隊友平均勝率 + 合格隊友人數 + 自身勝率 + 最大連敗（越少越好）' },
+    { k: 'strategy', t: '策略', g: '評分', fmt: f1, title: '文明種類（使用 > 門檻）+ 兵種數 + 最大連勝數' },
+    { k: 'games', t: '場數', g: '基本', title: '實際抓到回放分析的場數' },
+    { k: 'winRate', t: '勝率', g: '基本', fmt: pct, title: '已分析場次的勝率' },
+    { k: 'maxLoseStreak', t: '最大連敗', g: '基本', fmt: n0, title: '已分析場次中最長的連敗' },
+    { k: 'maxWinStreak', t: '最大連勝', g: '基本', fmt: n0, title: '已分析場次中最長的連勝' },
+    { k: 'avgGameMin', t: '平均場長', g: '基本', fmt: v => A.mmss(v === null ? null : v * 60), title: '每場遊戲內時長平均（MM:SS）' },
+    { k: 'castle', t: '升城', g: '升級', fmt: A.mmss, title: '平均升城時間（遊戲內時間 MM:SS，越短越好；只計真的有升上去的場次）' },
+    { k: 'imperial', t: '升帝', g: '升級', fmt: A.mmss, title: '平均升帝時間（遊戲內時間 MM:SS；只計真的有升上去的場次）' },
+    { k: 'vilPerMin', t: '村民/分', g: '經濟', fmt: f2, title: '每分鐘遊戲時間生產的村民數' },
+    ...VIL_T.map(t => ({ k: 'vilA' + t, t: '村民@' + t, g: '經濟', fmt: n0, title: '第 ' + t + ' 分鐘（遊戲內）已生產的村民數；場次短於該分鐘不計入' })),
+    { k: 'resAvg', t: '資源存量/分', g: '經濟', fmt: n0, title: '回放資源時間軸平均（每分鐘取樣的平均總資源）' },
+    { k: 'bld', t: '建築數', g: '經濟', fmt: n0, title: '每場建成建築（含牆）平均數' },
+    { k: 'bldRank', t: '建築排名', g: '經濟', fmt: f1, title: '場內建築數排名平均（1 = 最好）' },
+    { k: 'milPerMin', t: '出兵/分', g: '防守', fmt: f2, title: '每分鐘遊戲時間生產的軍事單位數' },
+    { k: 'milMax', t: '士兵總產', g: '防守', fmt: n0, title: '每場軍事單位生產總量平均（回放無陣亡事件，所以是產量不是峰值）' },
+    ...MIL_T.map(t => ({ k: 'milA' + t, t: '士兵@' + t, g: '防守', fmt: n0, title: '第 ' + t + ' 分鐘（遊戲內）已生產的軍事單位數；場次短於該分鐘不計入' })),
+    { k: 'milRank', t: '出兵排名', g: '防守', fmt: f1, title: '場內軍事生產量排名平均（1 = 最好）' },
+    { k: 'unitTypes', t: '兵種數', g: '防守', fmt: f1, title: '每場使用的軍事單位種類數' },
+    { k: 'mateAvgWinRate', t: '隊友勝率', g: '合作', fmt: pct, title: '合作次數 > 門檻的隊友，其未排名團隊戰勝率（按合作場數加權）' },
+    { k: 'mateCount', t: '合格隊友數', g: '合作', fmt: n0, title: '未排名團隊戰中合作次數 > 門檻的不同隊友人數（由比賽列表掃描統計，可超過 10 人）' },
+    { k: 'civVariety', t: '文明種類', g: '策略', fmt: n0, title: '未排名團隊戰中使用次數 > 門檻的文明數' },
+    { k: 'eapm', t: 'eAPM', g: '其他', fmt: n0, title: '每場有效 APM 平均' }
+  ];
+  function f1(v) { return v === null || v === undefined ? '—' : v.toFixed(1); }
+  function f2(v) { return v === null || v === undefined ? '—' : v.toFixed(2); }
+  function n0(v) { return v === null || v === undefined ? '—' : Math.round(v).toString(); }
+  function pct(v) { return v === null || v === undefined ? '—' : (v * 100).toFixed(1) + '%'; }
+
+  const state = { rows: [], sortKey: 'total', sortDir: -1, running: false, abortRef: { v: false }, meta: null };
+
+  /* ---------- 設定 ---------- */
+  function readSettings() {
+    const ids = $('idsBox').value.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean).map(Number).filter(n => n > 0);
+    const num = (id, d) => { const v = Number($(id).value); return isFinite(v) ? v : d; };
+    return {
+      profileIds: Array.from(new Set(ids)),
+      recentPerPlayer: Math.max(1, num('perPlayerBox', 8)),
+      analysisPerPlayer: Math.max(1, num('perPlayerBox', 8)),
+      maxAnalysisMatches: Math.max(1, num('maxAnalysisBox', 60)),
+      minMatches: Math.max(1, num('minMatchesBox', 5)),
+      minMinutes: Math.max(0, num('minMinutesBox', 20)),
+      timeBasis: $('timeBasisBox').value,
+      nameKeywords: $('kwBox').value.trim(),
+      leaderboard: $('lbBox').value,
+      teamFilter: $('teamBox').value,
+      days: Math.max(0, num('daysBox', 0)),
+      civThreshold: Math.max(0, num('civBox', 10)),
+      mateThreshold: Math.max(0, num('mateBox', 10)),
+      mateScan: Math.max(0, num('mateScanBox', 1200)),
+      gradeCount: Math.max(2, num('gradeBox', 6)),
+      timeoutMs: Math.max(5000, num('timeoutBox', 45000)),
+      delayMs: Math.max(0, num('delayBox', 250)),
+      concurrency: Math.max(1, num('concBox', 3)),
+      retries: Math.max(0, num('retryBox', 3)),
+      perPage: Math.max(10, Math.min(200, num('perPageBox', 100))),
+      maxScan: Math.max(20, num('maxScanBox', 400)),
+      rateLimitWaitMs: Math.max(2000, num('rlBox', 20000)),
+      baseUrl: $('baseBox').value.trim() || 'https://data.aoe2companion.com/api',
+      weights: {
+        upgrade: num('wUpgrade', 1), economy: num('wEconomy', 1), defense: num('wDefense', 1),
+        attack: num('wAttack', 1), coop: num('wCoop', 1), strategy: num('wStrategy', 1)
+      }
+    };
+  }
+  function applySettings(s) {
+    $('idsBox').value = (s.profileIds || []).join('\n');
+    const set = (id, v) => { if (v !== undefined && v !== null) $(id).value = v; };
+    set('perPlayerBox', s.analysisPerPlayer || s.recentPerPlayer); set('maxAnalysisBox', s.maxAnalysisMatches);
+    set('minMatchesBox', s.minMatches); set('minMinutesBox', s.minMinutes); set('timeBasisBox', s.timeBasis);
+    set('kwBox', s.nameKeywords); set('lbBox', s.leaderboard); set('teamBox', s.teamFilter); set('daysBox', s.days);
+    set('civBox', s.civThreshold); set('mateBox', s.mateThreshold); set('mateScanBox', s.mateScan); set('gradeBox', s.gradeCount);
+    set('timeoutBox', s.timeoutMs); set('delayBox', s.delayMs); set('concBox', s.concurrency);
+    set('retryBox', s.retries); set('perPageBox', s.perPage); set('maxScanBox', s.maxScan); set('rlBox', s.rateLimitWaitMs);
+    set('baseBox', s.baseUrl);
+    const w = s.weights || {};
+    set('wUpgrade', w.upgrade); set('wEconomy', w.economy); set('wDefense', w.defense);
+    set('wAttack', w.attack); set('wCoop', w.coop); set('wStrategy', w.strategy);
+  }
+  function saveSettings() {
+    try { localStorage.setItem(LSKEY, JSON.stringify(readSettings())); } catch (e) {}
+  }
+
+  /* ---------- log ---------- */
+  const LEVEL = { info: 'info', ok: 'ok', match: 'match', warn: 'warn', err: 'err', start: 'start' };
+  let logCount = 0;
+  function log(level, msg) {
+    const box = $('logBox');
+    if (!box) return;
+    const d = document.createElement('div');
+    d.className = 'ln ln-' + (LEVEL[level] || 'info');
+    const t = new Date().toLocaleTimeString('zh-HK', { hour12: false });
+    d.innerHTML = '<span class="t">' + t + '</span>' + esc(msg);
+    box.appendChild(d);
+    logCount++;
+    while (box.childNodes.length > 3000) { box.removeChild(box.firstChild); logCount--; }
+    if ($('autoScroll').checked) box.scrollTop = box.scrollHeight;
+  }
+  function esc(s) { return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+  function progress(p, txt) {
+    $('bar').style.width = Math.max(0, Math.min(100, p * 100)).toFixed(1) + '%';
+    if (txt) $('statusLine').textContent = txt;
+  }
+
+  /* ---------- 執行 ---------- */
+  async function start() {
+    if (state.running) return;
+    const st = readSettings();
+    if (!st.profileIds.length) { alert('請先輸入至少一個 Profile ID'); return; }
+    saveSettings();
+    state.running = true; state.abortRef = { v: false };
+    $('runBtn').disabled = true; $('stopBtn').disabled = false;
+    $('csvBtn').disabled = true; $('jsonBtn').disabled = true;
+    $('logBox').innerHTML = ''; $('tbody').innerHTML = ''; $('thead').innerHTML = '';
+    $('chips').innerHTML = ''; $('gradeBoard').innerHTML = ''; $('resultWrap').style.display = 'none';
+    progress(0, '開始…');
+    log('start', '開始分析：' + st.profileIds.length + ' 位玩家｜每玩家 ' + st.analysisPerPlayer + ' 場（全域上限 ' +
+      st.maxAnalysisMatches + ' 場）｜每場 ≥ ' + st.minMinutes + ' 分鐘（' + (st.timeBasis === 'game' ? '遊戲時間' : '實際時間') +
+      '）｜關鍵字「' + (st.nameKeywords || '不限') + '」｜少於 ' + st.minMatches + ' 場不計分');
+    const t0 = Date.now();
+    let res;
+    try {
+      res = await A.run(Object.assign({}, st, { _abortRef: state.abortRef }), { log, progress });
+    } catch (e) {
+      log('err', '分析失敗：' + e.message);
+      progress(0, '失敗');
+      state.running = false; $('runBtn').disabled = false; $('stopBtn').disabled = true;
+      return;
+    }
+    state.rows = res.rows; state.meta = res.meta;
+    renderChips(res.meta);
+    sortRows();
+    renderTable();
+    renderGradeBoard(res.rows);
+    $('resultWrap').style.display = '';
+    $('csvBtn').disabled = false; $('jsonBtn').disabled = false;
+    $('runBtn').disabled = false; $('stopBtn').disabled = true;
+    state.running = false;
+    const secs = ((Date.now() - t0) / 1000).toFixed(0);
+    log('start', '完成：' + secs + ' 秒｜' + res.meta.players + ' 位玩家、' + res.meta.graded + ' 位達標計分｜分析 ' +
+      res.meta.analysed + ' 場回放（' + (res.meta.bytes / 1048576).toFixed(0) + ' MB）｜有效場次合計 ' + res.meta.matches);
+    progress(1, '完成 — ' + secs + ' 秒');
+  }
+
+  function renderChips(m) {
+    const items = [
+      ['玩家', m.players], ['已計分', m.graded], ['回放場次', m.analysed],
+      ['有效場次合計', m.matches], ['下載量', (m.bytes / 1048576).toFixed(0) + ' MB'], ['耗時', m.elapsed + 's']
+    ];
+    $('chips').innerHTML = items.map(([k, v]) => '<div class="chip"><div class="v">' + v + '</div><div class="k">' + k + '</div></div>').join('');
+  }
+
+  /* 主註解：每個等級有誰（按總分排名，與表格排序無關） */
+  function renderGradeBoard(rows) {
+    const box = $('gradeBoard');
+    if (!box) return;
+    const cohort = rows.filter(r => !r.dq && r.grade && r.grade !== '—');
+    const outs = rows.filter(r => r.dq);
+    if (!cohort.length && !outs.length) { box.innerHTML = ''; return; }
+    const byGrade = new Map();
+    for (const r of cohort) {
+      if (!byGrade.has(r.grade)) byGrade.set(r.grade, []);
+      byGrade.get(r.grade).push(r);
+    }
+    const letters = Array.from(byGrade.keys()).sort();
+    let h = '<h3>等級排名總覽（共 ' + cohort.length + ' 位計分）</h3>';
+    for (const g of letters) {
+      const list = byGrade.get(g).sort((a, b) => (b.total - a.total) || (a.id - b.id));
+      h += '<div class="gline"><div class="gk"><span class="g g' + esc(g) + '">' + esc(g) + '</span>' +
+        '<b>' + list.length + '</b> 人</div><div class="gv">' +
+        list.map((r, i) => '<span class="gpill"><i>#' + (i + 1) + '</i>' + esc(r.name) +
+          ' <b>' + (r.total === null ? '—' : r.total.toFixed(1)) + '</b></span>').join('') +
+        '</div></div>';
+    }
+    if (outs.length) {
+      h += '<div class="gline"><div class="gk"><b>' + outs.length + '</b> 人不計分</div><div class="gv">' +
+        outs.slice().sort((a, b) => b.games - a.games).map(r =>
+          '<span class="gpill out">' + esc(r.name) + ' <i>' + r.games + ' 場</i></span>').join('') +
+        '</div></div>';
+    }
+    h += '<div class="hint" style="margin-top:8px">等級按總分排名後平均分配人數；名稱後的數字是總分（滿分 60）。不計分＝實際分析場數少於「最少場數」。</div>';
+    box.innerHTML = h;
+  }
+
+  /* ---------- 表格 ---------- */
+  function sortRows() {
+    const k = state.sortKey, d = state.sortDir;
+    state.rows.sort((a, b) => {
+      const va = val(a, k), vb = val(b, k);
+      if (va === null && vb === null) return a.id - b.id;
+      if (va === null) return 1;
+      if (vb === null) return -1;
+      if (typeof va === 'string') return d * va.localeCompare(vb, 'zh-Hant');
+      return d * (va - vb);
+    });
+  }
+  function val(r, k) {
+    if (k === 'name') return r.name;
+    if (k === 'grade') return r.grade || '—';
+    if (k === 'total') return r.total;
+    if (['upgrade', 'economy', 'defense', 'attack', 'coop', 'strategy'].indexOf(k) >= 0) return r.scores ? r.scores[k] : null;
+    const v = r[k];
+    return (typeof v === 'number' && isFinite(v)) ? v : null;
+  }
+  function renderTable() {
+    const thead = $('thead'), tbody = $('tbody');
+    let gRow = '<tr class="grp"><th class="name" rowspan="2">玩家</th>';
+    const groups = [];
+    for (const c of COLS) {
+      if (c.k === 'name') continue;
+      if (!groups.length || groups[groups.length - 1].g !== c.g) groups.push({ g: c.g, n: 0 });
+      groups[groups.length - 1].n++;
+    }
+    gRow += groups.map(x => '<th colspan="' + x.n + '">' + (x.g || '') + '</th>').join('') + '</tr>';
+    const sRow = '<tr>' + COLS.filter(c => c.k !== 'name').map(c => {
+      const on = state.sortKey === c.k ? ' on' + (state.sortDir > 0 ? ' asc' : '') : '';
+      return '<th class="sortable' + on + '" data-k="' + c.k + '" title="' + esc(c.title || c.t) + '">' + c.t + '</th>';
+    }).join('') + '</tr>';
+    thead.innerHTML = gRow + sRow;
+    thead.querySelectorAll('th.sortable').forEach(th => {
+      th.onclick = () => {
+        const k = th.dataset.k;
+        if (state.sortKey === k) state.sortDir = -state.sortDir; else { state.sortKey = k; state.sortDir = -1; }
+        sortRows(); renderTable();
+      };
+    });
+    const G = 'ABCDEFGHIJ';
+    tbody.innerHTML = state.rows.map(r => {
+      const tds = COLS.map(c => {
+        if (c.k === 'name') {
+          return '<td class="name"><div class="nm" data-id="' + r.id + '">' +
+            '<span class="civdot"></span><span class="txt"><span class="n">' + esc(r.name) + '</span>' +
+            '<small>' + (r.clan ? esc(r.clan) + ' · ' : '') + r.id + (r.dq ? ' · 不計分' : '') + '</small></span></div></td>';
+        }
+        if (c.k === 'grade') {
+          if (r.dq) return '<td class="na">—</td>';
+          const gi = G.indexOf(r.grade || '');
+          return '<td><span class="g g' + (r.grade || '') + '">' + (r.grade || '—') + '</span></td>';
+        }
+        const v = val(r, c.k);
+        const txt = c.fmt ? c.fmt(v) : (v === null ? '—' : v);
+        return '<td' + (v === null ? ' class="na"' : '') + '>' + txt + '</td>';
+      }).join('');
+      return '<tr data-id="' + r.id + '">' + tds + '</tr>';
+    }).join('');
+    tbody.querySelectorAll('.nm').forEach(el => { el.onclick = () => openDrawer(Number(el.dataset.id)); });
+  }
+
+  /* ---------- 抽屜 ---------- */
+  function openDrawer(id) {
+    const r = state.rows.find(x => x.id === id);
+    if (!r) return;
+    const body = $('drawerBody');
+    const catNames = { upgrade: '升級', economy: '經濟', defense: '防守', attack: '進攻', coop: '合作', strategy: '策略' };
+    let h = '';
+    h += '<h4>計分</h4>';
+    h += '<div class="kv"><span>等級 / 名次</span><span><b>' + (r.grade || '—') + '</b> ／ ' + (r.totalRank || '—') +
+      (r.dq ? '（' + r.dqReason + '，不計分）' : '') + '</span></div>';
+    h += '<div class="kv"><span>總分</span><span>' + (r.total === null ? '—' : r.total.toFixed(1) + ' / 60') + '</span></div>';
+    for (const k of Object.keys(catNames)) {
+      const v = r.scores ? r.scores[k] : null;
+      h += '<div class="kv"><span>' + catNames[k] + '（第 ' + ((r.catRank && r.catRank[k]) || '—') + ' 名）</span><span>' +
+        (v === undefined || v === null ? '—' : v.toFixed(1) + ' / 10') + '</span></div>';
+    }
+    h += '<h4>基本</h4>';
+    const kv = (k, v) => '<div class="kv"><span>' + k + '</span><span>' + v + '</span></div>';
+    h += kv('計分場數', r.games + ' 場（另有 ' + r.hits + ' 場符合但未選中分析）');
+    h += kv('勝率', pct(r.winRate) + '（' + r.wins + '/' + r.games + '）');
+    h += kv('最大連敗 / 連勝', r.maxLoseStreak + ' ／ ' + r.maxWinStreak);
+    h += kv('平均場長（遊戲內）', A.mmss(r.avgGameMin === null ? null : r.avgGameMin * 60));
+    h += kv('平均場長（實際）', A.mmss(r.avgRealMin === null ? null : r.avgRealMin * 60));
+    h += kv('平均升城 / 升帝', A.mmss(r.castle) + '（' + (r.castleN || 0) + ' 場）／ ' + A.mmss(r.imperial) + '（' + (r.imperialN || 0) + ' 場）');
+    h += kv('升城率 / 升帝率', pct(r.castleRate) + ' ／ ' + pct(r.imperialRate));
+    h += kv('村民/分 · 村民總產', f2(r.vilPerMin) + ' · ' + n0(r.vilMax));
+    h += kv('村民時間點（' + VIL_T.join('/') + ' 分）', VIL_T.map(t => n0(r['vilA' + t])).join(' / '));
+    h += kv('100村民時間（達標）', A.mmss(r.vil100) + '（' + pct(r.vil100Rate) + ' 場）');
+    h += kv('資源存量/分 · 排名', n0(r.resAvg) + ' · ' + f1(r.resRank));
+    h += kv('建築數 · 排名', n0(r.bld) + ' · ' + f1(r.bldRank));
+    h += kv('出兵/分 · 士兵總產', f2(r.milPerMin) + ' · ' + n0(r.milMax));
+    h += kv('士兵時間點（' + MIL_T.join('/') + ' 分）', MIL_T.map(t => n0(r['milA' + t])).join(' / '));
+    h += kv('50兵時間（達標）', A.mmss(r.mil50) + '（' + pct(r.mil50Rate) + ' 場）');
+    h += kv('出兵排名 · 兵種數', f1(r.milRank) + ' · ' + f1(r.unitTypes));
+    h += kv('平均 eAPM（峰值）', n0(r.eapm) + '（' + n0(r.eapmPeak) + '）');
+    h += kv('隊友平均勝率', pct(r.mateAvgWinRate) + '（' + r.mateCount + ' 位合格隊友' +
+      (r.mateSource === 'api' ? '，來自 API 前 10 位（掃描場次設 0）' : '，自行掃描 ' + (r.mateScanned || '?') + ' 場比賽累積') + '）');
+    h += kv('文明種類（> 門檻）', r.civVariety + ' 種／生涯 ' + r.civGames + ' 場未排名');
+
+    if (r.allies && r.allies.length) {
+      h += '<h4>合格隊友（合作 > 門檻，共 ' + r.allies.length + ' 人）</h4><table><thead><tr><th>隊友</th><th>合作</th><th>勝率</th></tr></thead><tbody>';
+      h += r.allies.map(a => '<tr><td>' + esc(a.name) + '</td><td>' + a.games + '</td><td>' +
+        ((a.wins || 0) / Math.max(1, a.games) * 100).toFixed(1) + '%</td></tr>').join('');
+      h += '</tbody></table>';
+    }
+    if (r.civAll && r.civAll.length) {
+      h += '<h4>文明使用（未排名，前 10）</h4><table><thead><tr><th>文明</th><th>場數</th><th>勝率</th></tr></thead><tbody>';
+      h += r.civAll.slice(0, 10).map(c => '<tr><td>' + esc(c.civName || c.civ) + '</td><td>' + c.games + '</td><td>' +
+        ((c.wins || 0) / Math.max(1, c.games) * 100).toFixed(1) + '%</td></tr>').join('');
+      h += '</tbody></table>';
+    }
+    if (r.matches && r.matches.length) {
+      h += '<h4>逐場明細（新 → 舊）</h4><table><thead><tr><th>日期</th><th>文明</th><th>結果</th><th>時長</th><th>升城</th><th>升帝</th>' +
+        '<th>村民</th><th>軍事</th><th>兵種</th><th>建築</th><th>資源</th><th>eAPM</th></tr></thead><tbody>';
+      h += r.matches.map(m => '<tr><td>' + new Date(m.started).toLocaleDateString('zh-HK') + '</td><td>' + esc(m.civ || '—') +
+        '</td><td>' + (m.won ? '勝' : '敗') + '</td><td>' + A.mmss(m.gameSec) + '</td><td>' + A.mmss(m.castleGame) +
+        '</td><td>' + A.mmss(m.imperialGame) + '</td><td>' + m.villagers + '</td><td>' + m.military + '</td><td>' + m.unitTypes +
+        '</td><td>' + m.buildings + '</td><td>' + (m.resAvg === null ? '—' : Math.round(m.resAvg)) + '</td><td>' +
+        (m.eapm === null ? '—' : Math.round(m.eapm)) + '</td></tr>').join('');
+      h += '</tbody></table>';
+    }
+    $('drawerTitle').textContent = r.name + (r.clan ? ' · ' + r.clan : '');
+    body.innerHTML = h;
+    $('drawer').classList.add('on');
+    $('drawerMask').classList.add('on');
+  }
+  function closeDrawer() {
+    $('drawer').classList.remove('on');
+    $('drawerMask').classList.remove('on');
+  }
+
+  /* ---------- 匯出 ---------- */
+  function download(name, text, mime) {
+    const blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+  function exportCSV() {
+    if (!state.rows.length) return;
+    const stamp = new Date().toISOString().slice(0, 10);
+    download('zion-' + stamp + '.csv', A.toCSV(state.rows), 'text/csv;charset=utf-8');
+  }
+  function exportJSON() {
+    if (!state.rows.length) return;
+    const clean = state.rows.map(r => ({
+      id: r.id, name: r.name, clan: r.clan, grade: r.grade, totalRank: r.totalRank, total: r.total, scores: r.scores,
+      catRank: r.catRank, games: r.games, winRate: r.winRate, maxLoseStreak: r.maxLoseStreak,
+      castle: r.castle, imperial: r.imperial, vilPerMin: r.vilPerMin, vilMax: r.vilMax, resAvg: r.resAvg,
+      resRank: r.resRank, bld: r.bld, bldRank: r.bldRank, milPerMin: r.milPerMin, milMax: r.milMax,
+      milRank: r.milRank, unitTypes: r.unitTypes, eapm: r.eapm, mateAvgWinRate: r.mateAvgWinRate,
+      mateCount: r.mateCount, civVariety: r.civVariety,
+      matches: r.matches.map(m => ({
+        matchId: m.matchId, started: m.started, name: m.matchName, map: m.map, civ: m.civ, won: m.won,
+        gameSec: m.gameSec, durReal: m.durReal, castleGame: m.castleGame, imperialGame: m.imperialGame,
+        villagers: m.villagers, military: m.military, unitTypes: m.unitTypes, buildings: m.buildings,
+        walls: m.walls, resAvg: m.resAvg, eapm: m.eapm, rankRes: m.rankRes, rankBld: m.rankBld, rankMil: m.rankMil
+      }))
+    }));
+    download('zion-raw-' + new Date().toISOString().slice(0, 10) + '.json',
+      JSON.stringify({ meta: state.meta, rows: clean }, null, 1), 'application/json');
+  }
+
+  /* ---------- 綁定 ---------- */
+  function init() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(LSKEY) || 'null'); } catch (e) {}
+    applySettings(Object.assign({}, A.DEFAULTS, saved || {}));
+    if (!saved) $('idsBox').value = A.IDS.join('\n');
+    $('runBtn').onclick = start;
+    $('stopBtn').onclick = () => { state.abortRef.v = true; log('warn', '已送出中止，等待目前請求結束…'); $('stopBtn').disabled = true; };
+    $('csvBtn').onclick = exportCSV;
+    $('jsonBtn').onclick = exportJSON;
+    $('resetBtn').onclick = () => { localStorage.removeItem(LSKEY); applySettings(A.DEFAULTS); $('idsBox').value = A.IDS.join('\n'); };
+    $('clearLogBtn').onclick = () => { $('logBox').innerHTML = ''; };
+    $('drawerClose').onclick = closeDrawer;
+    $('drawerMask').onclick = closeDrawer;
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+    document.querySelectorAll('input,select,textarea').forEach(el => el.addEventListener('change', saveSettings));
+    log('info', '待命：已預填 ' + A.IDS.length + ' 個 Profile ID，按「開始分析」即會抓取比賽與回放分析。');
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>
+
+
+
