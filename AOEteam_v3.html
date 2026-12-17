@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AOE 分組器 · 加權版 4v4 / 3v3</title>
+<style>
+  :root{
+    --bg:#120e0a;
+    --panel:#221a13;
+    --line:#4a3a26;
+    --line2:#61492d;
+    --gold:#d8b46a;
+    --gold-dim:#a8874f;
+    --text:#e9ddc7;
+    --muted:#9b8a72;
+    --blue:#4a90d9;
+    --blue-dim:rgba(74,144,217,.14);
+    --red:#d9534f;
+    --red-dim:rgba(217,83,79,.14);
+    --good:#5fb865;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;background:var(--bg);color:var(--text);
+    font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,-apple-system,sans-serif;
+    font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased;
+  }
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:
+      radial-gradient(1100px 560px at 12% -8%, rgba(216,180,106,.10), transparent 62%),
+      radial-gradient(900px 520px at 88% -4%, rgba(74,144,217,.07), transparent 60%),
+      repeating-linear-gradient(45deg, rgba(255,255,255,.013) 0 2px, transparent 2px 5px);
+  }
+  .shell{position:relative;z-index:1;max-width:1460px;margin:0 auto;padding:0 18px 64px}
+
+  /* ---------- 頂部 ---------- */
+  .topbar{
+    position:sticky;top:0;z-index:30;
+    display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;
+    padding:14px 4px 12px;margin-bottom:18px;
+    background:rgba(18,14,10,.93);backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);
+  }
+  .brand{display:flex;align-items:center;gap:12px}
+  .crest{
+    width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;
+    font-size:12.5px;font-weight:900;letter-spacing:.06em;color:#2a1d0e;
+    font-family:Georgia,"Times New Roman",serif;
+    background:linear-gradient(160deg,#f0d79b,#c39a4f 55%,#8d6a2c);
+    border:1px solid #f3e2b7;border-radius:9px;
+    box-shadow:0 2px 10px rgba(0,0,0,.5), inset 0 0 12px rgba(255,255,255,.35);
+  }
+  .brand h1{
+    margin:0;font-size:21px;letter-spacing:.06em;font-weight:800;color:var(--gold);
+    text-shadow:0 1px 0 #000, 0 0 18px rgba(216,180,106,.25);
+    font-family:Georgia,"Times New Roman",serif;
+  }
+  .brand p{margin:1px 0 0;font-size:12px;color:var(--muted)}
+
+  .bar-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .seg{display:flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden;background:#1a130d}
+  .seg button{
+    appearance:none;border:0;background:transparent;color:var(--muted);
+    padding:8px 16px;font-size:13px;font-weight:700;cursor:pointer;letter-spacing:.04em;font-family:inherit;
+  }
+  .seg button + button{border-left:1px solid var(--line)}
+  .seg button.on{color:#241a0d;background:linear-gradient(180deg,#e7cd93,#c69f57);box-shadow:inset 0 -2px 0 rgba(0,0,0,.18)}
+  .btn{
+    appearance:none;cursor:pointer;font-family:inherit;font-size:13px;
+    padding:8px 13px;border-radius:8px;color:var(--text);
+    background:linear-gradient(180deg,#2c2318,#211a12);border:1px solid var(--line2);
+    transition:.15s;
+  }
+  .btn:hover{border-color:var(--gold-dim);color:#fff;transform:translateY(-1px)}
+  .btn.primary{
+    color:#241a0d;font-weight:800;background:linear-gradient(180deg,#f0d79b,#c39a4f);
+    border-color:#f3e2b7;box-shadow:0 2px 12px rgba(216,180,106,.22);
+  }
+  .btn.ghost{background:transparent}
+  .btn.tiny{padding:5px 9px;font-size:12px;border-radius:6px}
+
+  /* ---------- 面板 ---------- */
+  .panel{
+    background:linear-gradient(180deg,var(--panel),#1d160f);
+    border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:18px;
+    box-shadow:0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.04);
+  }
+  .panel-head{
+    display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;
+    padding:12px 16px;border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,rgba(216,180,106,.07),transparent);
+  }
+  .panel-head h2{margin:0;font-size:15px;letter-spacing:.08em;color:var(--gold);font-family:Georgia,serif}
+  .head-right{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .hint{font-size:12px;color:var(--muted)}
+  .chip{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line2);background:#1b140e;color:var(--muted)}
+  .chip b{color:var(--gold);font-weight:700}
+  .chip.warn{border-color:#8a5a3a;color:#e0a97f}
+  .chip.warn b{color:#f0c090}
+
+  input[type="search"], select, input[type="number"]{
+    font-family:inherit;font-size:13px;color:var(--text);
+    background:#180f0a;border:1px solid var(--line2);border-radius:7px;
+    padding:6px 9px;outline:none;
+  }
+  input:focus, select:focus{border-color:var(--gold-dim)}
+
+  /* ---------- 計分設定 ---------- */
+  .calc-body{padding:12px 16px 14px;display:flex;flex-direction:column;gap:10px}
+  .calc-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .calc-label{font-size:12px;color:var(--muted);min-width:56px;letter-spacing:.04em}
+  .wgrid,.lgrid{display:flex;flex-wrap:wrap;gap:8px}
+  .witem,.litem{
+    display:inline-flex;align-items:center;gap:5px;
+    background:#1b140e;border:1px solid var(--line);border-radius:8px;padding:4px 8px;
+  }
+  .witem span,.litem span{font-size:12px;color:#c9b48a}
+  .witem input{width:52px;text-align:right;padding:3px 5px;font-size:12.5px;border-radius:5px;font-variant-numeric:tabular-nums}
+  .litem input{width:56px;text-align:right;padding:3px 5px;font-size:12.5px;border-radius:5px;font-variant-numeric:tabular-nums}
+  .witem em,.litem em{font-size:11px;color:var(--muted);font-style:normal}
+  .calc-note{margin:2px 0 0;font-size:12px;color:var(--muted)}
+  .calc-note b{color:var(--gold)}
+
+  /* ---------- 隊員表 ---------- */
+  .table-wrap{max-height:min(56vh,560px);overflow:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  thead th{
+    position:sticky;top:0;z-index:2;background:#261d14;color:var(--muted);
+    font-weight:600;font-size:12px;letter-spacing:.04em;text-align:center;
+    padding:9px 5px;border-bottom:1px solid var(--line2);white-space:nowrap;
+  }
+  tbody td{padding:7px 5px;border-bottom:1px solid rgba(74,58,38,.45);text-align:center;white-space:nowrap}
+  tbody tr{cursor:pointer;transition:background .12s}
+  tbody tr:hover{background:rgba(216,180,106,.055)}
+  tbody tr.sel{background:rgba(216,180,106,.075)}
+  tbody tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
+  td.nm{text-align:left;font-weight:600;min-width:112px}
+  .num{font-variant-numeric:tabular-nums}
+  td.tot{font-weight:800;color:var(--gold);font-variant-numeric:tabular-nums;min-width:76px}
+  td.tot small{display:block;font-weight:400;color:var(--muted);font-size:10px;line-height:1.25}
+  input[type="checkbox"]{accent-color:#c39a4f;width:15px;height:15px;cursor:pointer}
+
+  .bonus{display:inline-flex;align-items:center;gap:2px}
+  .bonus input{width:50px;text-align:right;font-size:12px;padding:4px;border-radius:6px;font-variant-numeric:tabular-nums;background:#170f09;border:1px solid var(--line2);color:var(--text)}
+  .bonus input.up{color:#8fd08f;border-color:#3f6b3f}
+  .bonus input.down{color:#e08a86;border-color:#6b3a3a}
+  .bonus span{font-size:11px;color:var(--muted)}
+
+  .lv{display:inline-block;min-width:20px;padding:1px 6px;border-radius:5px;font-size:11.5px;font-weight:800;border:1px solid rgba(0,0,0,.35);color:#231a10}
+  .lv-A{background:linear-gradient(180deg,#f4dc9c,#cfa458)}
+  .lv-B{background:linear-gradient(180deg,#e6ecf4,#b3bfcd);color:#22282f}
+  .lv-C{background:linear-gradient(180deg,#e0b489,#bd8b58);color:#2a1a0c}
+  .lv-D{background:linear-gradient(180deg,#a9b6c9,#7f8fa6);color:#161c24}
+  .lv-E{background:linear-gradient(180deg,#9c8d7e,#776a5d);color:#191310}
+  .lv-F{background:linear-gradient(180deg,#7d7268,#5a5148);color:#120e0a}
+
+  .ty{font-size:11.5px;padding:1px 7px;border-radius:999px;border:1px solid transparent}
+  .ty-atk{color:#f0a98a;background:rgba(217,110,79,.13);border-color:rgba(217,110,79,.35)}
+  .ty-def{color:#8ec4e8;background:rgba(74,144,217,.13);border-color:rgba(74,144,217,.35)}
+
+  /* ---------- 結果 ---------- */
+  .res-meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:rgba(0,0,0,.18)}
+  .stat{display:flex;flex-direction:column;gap:1px;padding:6px 12px;border-radius:8px;background:#1c150f;border:1px solid var(--line)}
+  .stat b{font-size:15px;color:var(--gold);font-variant-numeric:tabular-nums;line-height:1.2}
+  .stat span{font-size:11px;color:var(--muted)}
+
+  .results{padding:14px 16px;display:flex;flex-direction:column;gap:14px}
+  .empty{padding:40px 16px;text-align:center;color:var(--muted)}
+  .empty strong{display:block;color:var(--text);margin-bottom:6px;font-size:15px}
+
+  .match{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:linear-gradient(180deg,#241b13,#1c150f)}
+  .match.top{border-color:var(--gold-dim);box-shadow:0 0 0 1px rgba(216,180,106,.18),0 8px 22px rgba(0,0,0,.4)}
+  .mhead{
+    display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+    padding:9px 12px;border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,rgba(216,180,106,.08),transparent);
+  }
+  .mno{font-family:Georgia,serif;font-size:14px;font-weight:800;color:var(--gold);letter-spacing:.05em}
+  .badge{font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line2);background:#1a130d;color:var(--muted)}
+  .badge.diff{color:#241a0d;background:linear-gradient(180deg,#f0d79b,#c39a4f);border-color:#f3e2b7;font-weight:800}
+  .badge.diff.warn{background:linear-gradient(180deg,#d9a86a,#b8763f);color:#1a1208}
+  .badge.blue{color:#a8cdf0;border-color:rgba(74,144,217,.45);background:var(--blue-dim)}
+  .badge.red{color:#f0b0ad;border-color:rgba(217,83,79,.45);background:var(--red-dim)}
+
+  table.mt{font-size:12.5px}
+  table.mt thead th{position:static;background:#271e15;padding:6px 4px;font-size:11.5px;border-bottom:1px solid var(--line2)}
+  table.mt tbody td{padding:5px 4px;border-bottom:1px solid rgba(74,58,38,.35);cursor:default}
+  table.mt tbody tr:hover{background:transparent}
+  table.mt tr.b td:first-child{box-shadow:inset 3px 0 0 var(--blue)}
+  table.mt tr.r td:first-child{box-shadow:inset 3px 0 0 var(--red)}
+  table.mt tr.sub td{background:rgba(255,255,255,.035);font-weight:700;border-bottom:1px solid var(--line)}
+  table.mt tr.sub.b td{color:#cfe4f8}
+  table.mt tr.sub.r td{color:#f6d6d4}
+  table.mt tr.gap td{background:rgba(216,180,106,.07);color:var(--gold);font-weight:700;font-size:12px}
+  table.mt td.tname{text-align:left;font-weight:600;min-width:108px}
+  table.mt td.tot{color:#f0dcb0;font-weight:800;min-width:56px}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:3px;margin-right:5px;vertical-align:1px}
+  .dot.b{background:var(--blue)}
+  .dot.r{background:var(--red)}
+
+  .more-wrap{padding:0 16px 18px;text-align:center}
+  .more-wrap .btn{padding:10px 22px}
+
+  details.doc{margin-top:6px;border:1px solid var(--line);border-radius:10px;background:#1c150f;overflow:hidden}
+  details.doc summary{cursor:pointer;padding:11px 16px;font-size:13px;color:var(--gold);list-style:none;user-select:none}
+  details.doc summary::-webkit-details-marker{display:none}
+  details.doc summary::before{content:"▸ ";color:var(--gold-dim)}
+  details.doc[open] summary::before{content:"▾ "}
+  details.doc .doc-body{padding:0 16px 16px;color:var(--muted);font-size:12.5px;line-height:1.8}
+  details.doc .doc-body b{color:var(--text)}
+  footer{color:var(--muted);font-size:12px;text-align:center;padding:10px 0 0}
+
+  .toast{
+    position:fixed;left:50%;bottom:28px;transform:translate(-50%,12px);
+    background:#2b2015;border:1px solid var(--gold-dim);color:var(--text);
+    padding:10px 18px;border-radius:9px;font-size:13px;z-index:99;
+    opacity:0;pointer-events:none;transition:.22s;box-shadow:0 10px 24px rgba(0,0,0,.5);
+  }
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+
+  @media (max-width:820px){
+    .brand h1{font-size:18px}
+    .brand p{display:none}
+    table{font-size:12px}
+    td.nm{min-width:88px}
+    .results{padding:10px}
+    .mhead{padding:8px}
+    .calc-label{min-width:100%}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="crest">AOE</div>
+      <div>
+        <h1>AOE 分組器 · 加權版</h1>
+        <p>七項能力加權 + 等級係數 · 兩隊總分差最小優先</p>
+      </div>
+    </div>
+    <div class="bar-actions">
+      <div class="seg" id="modeSeg">
+        <button data-mode="4" class="on">4 v 4</button>
+        <button data-mode="3">3 v 3</button>
+      </div>
+      <button class="btn" id="btnAll">全選</button>
+      <button class="btn" id="btnNone">清空</button>
+      <button class="btn" id="btnTop">選前 <span id="topLabel">8</span></button>
+      <button class="btn primary" id="btnRun">重新計算</button>
+    </div>
+  </header>
+
+  <!-- ===== 計分設定 ===== -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>計分設定</h2>
+      <div class="head-right">
+        <span class="chip" id="wsumChip">權重合計 <b>100</b>%</span>
+        <button class="btn tiny ghost" id="btnResetCalc">回復預設</button>
+      </div>
+    </div>
+    <div class="calc-body">
+      <div class="calc-row">
+        <span class="calc-label">能力權重</span>
+        <div class="wgrid" id="wgrid"></div>
+      </div>
+      <div class="calc-row">
+        <span class="calc-label">等級係數</span>
+        <div class="lgrid" id="lgrid"></div>
+      </div>
+      <p class="calc-note">加權總分 = <b>10 × Σ(能力 × 權重) ÷ Σ權重 × 等級係數 × (1 + 個人加成%)</b>；權重合計不等於 100% 時會自動按比例換算。</p>
+    </div>
+  </section>
+
+  <!-- ===== 隊員池 ===== -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>隊員池</h2>
+      <div class="head-right">
+        <span class="chip" id="selChip">已選 <b>0</b> / 0</span>
+        <input type="search" id="q" placeholder="搜尋玩家…" autocomplete="off" />
+        <select id="lvFilter">
+          <option value="">全部等級</option>
+          <option value="A">A</option><option value="B">B</option>
+          <option value="C">C</option><option value="D">D</option>
+          <option value="E">E</option><option value="F">F</option>
+        </select>
+        <select id="sortSel">
+          <option value="rank">總分 高→低</option>
+          <option value="rankAsc">總分 低→高</option>
+          <option value="name">名字 A→Z</option>
+        </select>
+        <button class="btn tiny ghost" id="btnResetBonus">加成歸零</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="poolTable">
+        <thead>
+          <tr>
+            <th style="width:32px"></th>
+            <th style="width:44px">排名</th>
+            <th style="text-align:left">玩家</th>
+            <th style="width:46px">等級</th>
+            <th style="width:70px">類型</th>
+            <th>升級</th><th>經濟</th><th>防守</th><th>進攻</th><th>合作</th><th>策略</th><th>勝率</th>
+            <th style="width:88px">加權總分</th>
+            <th style="width:86px">加成 %</th>
+          </tr>
+        </thead>
+        <tbody id="poolBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===== 結果 ===== -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>分組結果</h2>
+      <div class="head-right">
+        <span class="hint" id="modeHint">4v4 · 每隊 4 人</span>
+        <button class="btn tiny" id="btnExport">匯出 CSV</button>
+      </div>
+    </div>
+    <div class="res-meta" id="resMeta"></div>
+    <div class="results" id="results"></div>
+    <div class="more-wrap" id="moreWrap" style="display:none">
+      <button class="btn" id="btnMore">載入更多分組</button>
+    </div>
+  </section>
+
+  <details class="doc">
+    <summary>計分方式與使用說明</summary>
+    <div class="doc-body">
+      <b>加權總分</b>：每項能力 0–10 分，乘上對應權重後相加，再換算成 100 分制；接著乘上等級係數與個人加成。<br>
+      <b>預設權重</b>：升級 10%、經濟 20%、防守 20%、進攻 20%、合作 10%、策略 10%、勝率 10%（合計 100%）。<br>
+      <b>預設等級係數</b>：A、B、C、D、E（以及資料中的 F 級）全部 1.0，全部可在上方直接改。<br>
+      <b>個人加成</b>：每位成員可單獨輸入 +10、-5 之類的百分比，只影響該成員的總分。<br>
+      <b>配對邏輯</b>：把所選成員中每種「每隊 k 人」的隊列全部枚舉一次，為每個隊列在剩餘成員中找出總分最接近且成員不重複的對手隊，最後按兩隊總分差由小到大排序；同分差再比較七項能力差額合計。<br>
+      <b>注意</b>：表格小計列的七項能力是「原始分數合計」，與總分欄的加權數值不會橫向相加相等；總分欄才是用來判斷平衡的數字。<br>
+      <b>人數多於一隊所需</b>：例如選 12 人打 4v4，程式會自動挑出分差最小的 8 人組合，其餘 4 人不參賽。
+    </div>
+  </details>
+
+  <footer>AOE 分組器 · 加權版 · 單一 HTML 檔，離線可用 · 資料為 2026-12-17 版本</footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =====================================================================
+   1. 成員資料（zion-2026-12-17 第二版 CSV）
+   ===================================================================== */
+const PLAYERS = [
+  {r:1,  lv:'A', name:'Archer_4794',  type:'進攻型', up:9.7, eco:8.8, def:9.7, off:9.8, coop:7.5, strat:9,   win:7.7},
+  {r:2,  lv:'A', name:'7E_barbecue',  type:'進攻型', up:9.9, eco:7.3, def:9.2, off:9.2, coop:8.2, strat:9,   win:9.3},
+  {r:3,  lv:'A', name:'9A_ChiFung',   type:'進攻型', up:8.8, eco:8.9, def:9.2, off:9.2, coop:8.5, strat:9.3, win:6.5},
+  {r:4,  lv:'A', name:'8A_LeeLeung',  type:'進攻型', up:8.8, eco:7.3, def:9.3, off:9.2, coop:9.2, strat:8.9, win:8.1},
+  {r:5,  lv:'A', name:'TS',           type:'防反型', up:9.7, eco:9.4, def:9.3, off:9.4, coop:6.3, strat:8,   win:6.1},
+  {r:6,  lv:'A', name:'Azriel',       type:'防反型', up:7.7, eco:9.4, def:8.9, off:8.9, coop:8.2, strat:9.1, win:6.8},
+  {r:7,  lv:'A', name:'JosephL',      type:'進攻型', up:9.6, eco:8.4, def:8.5, off:8.4, coop:8.4, strat:9.6, win:7.3},
+  {r:8,  lv:'B', name:'文銳',         type:'進攻型', up:8.8, eco:8,   def:8.4, off:8.4, coop:7.3, strat:7.8, win:9.3},
+  {r:9,  lv:'B', name:'Angus',        type:'進攻型', up:7.6, eco:5.6, def:9.1, off:9,   coop:8.9, strat:9.1, win:8.3},
+  {r:10, lv:'B', name:'Lamuel',       type:'進攻型', up:8.5, eco:8.6, def:7.4, off:7.3, coop:7.6, strat:8.6, win:9.7},
+  {r:11, lv:'B', name:'榴蓮',         type:'進攻型', up:8.5, eco:7.4, def:7.9, off:7.9, coop:8.7, strat:8.6, win:8.7},
+  {r:12, lv:'B', name:'AlexMo',       type:'防反型', up:7.1, eco:8.5, def:8.9, off:9,   coop:6.2, strat:6.5, win:7.9},
+  {r:13, lv:'B', name:'leechiho',     type:'進攻型', up:7.6, eco:8.1, def:8.6, off:8.8, coop:7.1, strat:6.5, win:7.6},
+  {r:14, lv:'C', name:'Ariel',        type:'進攻型', up:8.3, eco:8.2, def:7.2, off:7.1, coop:8.4, strat:9.2, win:8.7},
+  {r:15, lv:'C', name:'Azure',        type:'防反型', up:6.8, eco:8.9, def:7.2, off:7,   coop:7.5, strat:9.7, win:7.4},
+  {r:16, lv:'C', name:'CFai',         type:'進攻型', up:7.7, eco:7.5, def:7.6, off:7.8, coop:8.5, strat:6.3, win:9.3},
+  {r:17, lv:'C', name:'Ki',           type:'防反型', up:7,   eco:8.6, def:7.6, off:7.6, coop:7.6, strat:6.5, win:8.4},
+  {r:18, lv:'C', name:'B15_Long B',   type:'進攻型', up:7.6, eco:7,   def:7.8, off:7.8, coop:7.5, strat:8,   win:8.4},
+  {r:19, lv:'C', name:'Philip',       type:'進攻型', up:8.3, eco:7.4, def:7.2, off:7.1, coop:8.3, strat:8.5, win:7.4},
+  {r:20, lv:'D', name:'7E_Paul',      type:'進攻型', up:7.8, eco:6.6, def:8.3, off:8.4, coop:8.6, strat:7.4, win:5.5},
+  {r:21, lv:'D', name:'Z_Jacky',      type:'進攻型', up:6,   eco:8.3, def:7.9, off:7.9, coop:7.3, strat:6.7, win:6.5},
+  {r:22, lv:'D', name:'eddielau1222', type:'進攻型', up:7.4, eco:7.4, def:7.2, off:7.3, coop:9.6, strat:6.7, win:7.1},
+  {r:23, lv:'D', name:'Ferrari',      type:'防反型', up:6.8, eco:8.8, def:6.3, off:6.3, coop:8.1, strat:8.1, win:7.2},
+  {r:24, lv:'D', name:'7E_Kwan',      type:'防反型', up:8.3, eco:5.9, def:7.2, off:7.3, coop:8.5, strat:6.7, win:8.3},
+  {r:25, lv:'D', name:'8A_ManFung',   type:'防反型', up:7.5, eco:6.2, def:6.7, off:6.4, coop:7.9, strat:8.8, win:7.6},
+  {r:26, lv:'E', name:'Reason',       type:'進攻型', up:7.2, eco:6.3, def:7.3, off:7.4, coop:6.7, strat:6.9, win:7.2},
+  {r:27, lv:'E', name:'king yeung',   type:'防反型', up:7.8, eco:7.6, def:6.9, off:6.9, coop:5.9, strat:6.7, win:6.6},
+  {r:28, lv:'E', name:'JohTo',        type:'防反型', up:5.8, eco:6.1, def:6.9, off:7,   coop:7.3, strat:7.5, win:8.4},
+  {r:29, lv:'E', name:'7C_John',      type:'防反型', up:6.3, eco:5.9, def:7.1, off:7.1, coop:6.3, strat:6.9, win:8.5},
+  {r:30, lv:'E', name:'Michael',      type:'防反型', up:6.9, eco:7.4, def:6.6, off:6.7, coop:6.2, strat:6,   win:6.6},
+  {r:31, lv:'E', name:'ypc000010',    type:'防反型', up:5.2, eco:8.5, def:5.7, off:5.7, coop:7.3, strat:5.5, win:6.3},
+  {r:32, lv:'F', name:'SamuelNG',     type:'防反型', up:5,   eco:8,   def:5.6, off:5.6, coop:6.2, strat:5.7, win:8.6},
+  {r:33, lv:'F', name:'Ping_Joseph',  type:'進攻型', up:7.8, eco:5.9, def:5.8, off:5.7, coop:6.2, strat:6.5, win:5.8},
+  {r:34, lv:'F', name:'SamSam',       type:'防反型', up:6.1, eco:6.5, def:5.9, off:5.8, coop:5.1, strat:6.4, win:6},
+  {r:35, lv:'F', name:'7E_亞超',      type:'防反型', up:6.6, eco:5.5, def:5.6, off:5.7, coop:6.7, strat:5.6, win:7},
+  {r:36, lv:'F', name:'Jason Chan',   type:'防反型', up:5.6, eco:6.7, def:5.8, off:5.8, coop:6.4, strat:5.4, win:5.5},
+  {r:37, lv:'F', name:'Solomon',      type:'防反型', up:5.4, eco:6.7, def:5.7, off:5.7, coop:5.1, strat:5.7, win:6.2}
+];
+
+const ABIL = [
+  {k:'up',    label:'升級'},
+  {k:'eco',   label:'經濟'},
+  {k:'def',   label:'防守'},
+  {k:'off',   label:'進攻'},
+  {k:'coop',  label:'合作'},
+  {k:'strat', label:'策略'},
+  {k:'win',   label:'勝率'}
+];
+const NAB = ABIL.length;
+const LEVELS = ['A','B','C','D','E','F'];
+
+const DEFAULT_W = [10, 20, 20, 20, 10, 10, 10];
+const DEFAULT_LV = {A:1.0, B:1.0, C:1.0, D:1.0, E:1.0, F:1.0};
+
+/* =====================================================================
+   2. 狀態
+   ===================================================================== */
+const state = {
+  mode: 4,
+  selected: new Set(),
+  bonus: new Array(PLAYERS.length).fill(0),
+  weights: DEFAULT_W.slice(),
+  levelMult: Object.assign({}, DEFAULT_LV),
+  q: '',
+  lv: '',
+  sort: 'rank',
+  shown: 12,
+  pool: [],
+  combos: [],
+  results: [],
+  ready: false,
+  elapsed: 0
+};
+
+/* =====================================================================
+   3. 計分
+   ===================================================================== */
+const f1 = n => (Math.round(n * 10) / 10).toFixed(1);
+const wSum = () => state.weights.reduce((a, b) => a + (isFinite(b) ? b : 0), 0) || 1;
+const lvMult = p => (state.levelMult[p.lv] !== undefined ? state.levelMult[p.lv] : 1);
+const bonusOf = i => state.bonus[i] || 0;
+
+/* 未計等級係數與個人加成的加權分（0–100） */
+function baseScore(i){
+  const p = PLAYERS[i];
+  let s = 0;
+  for (let q = 0; q < NAB; q++) s += p[ABIL[q].k] * state.weights[q];
+  return s / wSum() * 10;
+}
+/* 最終總分 */
+function totalOf(i){
+  return baseScore(i) * lvMult(PLAYERS[i]) * (1 + bonusOf(i) / 100);
+}
+
+/* =====================================================================
+   4. 設定 UI
+   ===================================================================== */
+function buildCalcUI(){
+  $('wgrid').innerHTML = ABIL.map((a, q) =>
+    '<label class="witem"><span>' + a.label + '</span>' +
+    '<input type="number" step="5" min="0" max="100" data-w="' + q + '" value="' + state.weights[q] + '" />' +
+    '<em>%</em></label>'
+  ).join('');
+
+  $('lgrid').innerHTML = LEVELS.map(lv =>
+    '<label class="litem"><span>' + lv + '</span>' +
+    '<input type="number" step="0.05" min="0" max="3" data-lv="' + lv + '" value="' + state.levelMult[lv].toFixed(2) + '" /></label>'
+  ).join('');
+
+  updateWsumChip();
+}
+
+function updateWsumChip(){
+  const s = state.weights.reduce((a, b) => a + (isFinite(b) ? b : 0), 0);
+  const chip = $('wsumChip');
+  const ok = Math.abs(s - 100) < 0.01;
+  chip.className = 'chip' + (ok ? '' : ' warn');
+  chip.innerHTML = '權重合計 <b>' + (Math.round(s * 10) / 10) + '</b>%' + (ok ? '' : '（已按比例換算）');
+}
+
+/* =====================================================================
+   5. 隊員池
+   ===================================================================== */
+function visiblePlayers(){
+  let list = PLAYERS.map((p, i) => i);
+  if (state.lv) list = list.filter(i => PLAYERS[i].lv === state.lv);
+  if (state.q){
+    const q = state.q.toLowerCase();
+    list = list.filter(i => PLAYERS[i].name.toLowerCase().includes(q));
+  }
+  if (state.sort === 'rank') list.sort((a, b) => totalOf(b) - totalOf(a));
+  else if (state.sort === 'rankAsc') list.sort((a, b) => totalOf(a) - totalOf(b));
+  else list.sort((a, b) => PLAYERS[a].name.localeCompare(PLAYERS[b].name, 'en'));
+  return list;
+}
+
+function renderPool(){
+  const rows = visiblePlayers().map(i => {
+    const p = PLAYERS[i];
+    const b = bonusOf(i);
+    const tot = totalOf(i);
+    const cls = b > 0 ? 'up' : (b < 0 ? 'down' : '');
+    const sel = state.selected.has(i) ? 'sel' : '';
+    const sub = '基礎 ' + f1(baseScore(i)) + ' × ' + lvMult(p).toFixed(2);
+    return '<tr data-i="' + i + '" class="' + sel + '">' +
+      '<td><input type="checkbox" ' + (state.selected.has(i) ? 'checked' : '') + ' /></td>' +
+      '<td class="num" style="color:#9b8a72">' + p.r + '</td>' +
+      '<td class="nm">' + p.name + '</td>' +
+      '<td><span class="lv lv-' + p.lv + '">' + p.lv + '</span></td>' +
+      '<td><span class="ty ty-' + (p.type === '進攻型' ? 'atk' : 'def') + '">' + p.type + '</span></td>' +
+      ABIL.map(a => '<td class="num" style="color:#b6a58c">' + p[a.k].toFixed(1) + '</td>').join('') +
+      '<td class="tot">' + f1(tot) + '<small>' + sub + '</small></td>' +
+      '<td><span class="bonus"><input type="number" step="5" min="-90" max="300" value="' + b + '" class="' + cls + '" data-bonus="' + i + '" /><span>%</span></span></td>' +
+      '</tr>';
+  }).join('');
+  $('poolBody').innerHTML = rows || '<tr><td colspan="14" style="padding:26px;color:#9b8a72">沒有符合條件的玩家</td></tr>';
+  updateSelChip();
+}
+
+function updateSelChip(){
+  const n = state.selected.size, need = state.mode * 2;
+  let extra;
+  if (n < need) extra = ' · 還差 <b>' + (need - n) + '</b> 人';
+  else if (n > need) extra = ' · 多出 <b>' + (n - need) + '</b> 人備選';
+  else extra = ' · 剛好 ' + state.mode + 'v' + state.mode;
+  $('selChip').innerHTML = '已選 <b>' + n + '</b> / ' + PLAYERS.length + extra;
+  $('topLabel').textContent = need;
+  $('modeHint').textContent = state.mode + 'v' + state.mode + ' · 每隊 ' + state.mode + ' 人';
+}
+
+/* =====================================================================
+   6. 計算
+   ===================================================================== */
+function buildPool(){
+  return [...state.selected]
+    .map(i => ({ i, p: PLAYERS[i], total: totalOf(i) }))
+    .sort((a, b) => b.total - a.total);
+}
+
+function buildCombos(pool, k){
+  const n = pool.length;
+  const combos = [];
+  const pick = new Array(k).fill(0);
+
+  function walk(start, depth){
+    if (depth === k){
+      let sum = 0, lo = 0, hi = 0;
+      const ab = new Array(NAB).fill(0);
+      for (let t = 0; t < k; t++){
+        const idx = pick[t];
+        const pl = pool[idx];
+        sum += pl.total;
+        for (let q = 0; q < NAB; q++) ab[q] += pl.p[ABIL[q].k];
+        if (idx < 32) lo |= (1 << idx); else hi |= (1 << (idx - 32));
+      }
+      combos.push({ m: pick.slice(), sum, ab, lo, hi });
+      return;
+    }
+    for (let i = start; i < n; i++){
+      pick[depth] = i;
+      walk(i + 1, depth + 1);
+    }
+  }
+  walk(0, 0);
+  return combos;
+}
+
+function pairCombos(combos){
+  const m = combos.length;
+  const order = combos.map((_, i) => i).sort((x, y) => combos[x].sum - combos[y].sum);
+
+  const sSum = new Float64Array(m);
+  const sLo = new Int32Array(m);
+  const sHi = new Int32Array(m);
+  for (let i = 0; i < m; i++){
+    const c = combos[order[i]];
+    sSum[i] = c.sum; sLo[i] = c.lo; sHi[i] = c.hi;
+  }
+
+  const seen = new Set();
+  let out = [];
+  const MAX_PARTNER = 2;
+  const SOFT_LIMIT = 30000;
+  const cmp = (x, y) => (x.diff - y.diff) || (x.abDiff - y.abDiff) || (x.sa - y.sa);
+
+  for (let oi = 0; oi < m; oi++){
+    const ai = order[oi];
+    const A = combos[ai];
+    const aSum = sSum[oi], aLo = sLo[oi], aHi = sHi[oi];
+    let lo = oi - 1, hi = oi + 1;
+    let best = null, found = 0;
+
+    while ((lo >= 0 || hi < m) && found < MAX_PARTNER){
+      let takeHi;
+      if (lo < 0) takeHi = true;
+      else if (hi >= m) takeHi = false;
+      else takeHi = Math.abs(sSum[hi] - aSum) <= Math.abs(sSum[lo] - aSum);
+
+      const oi2 = takeHi ? hi++ : lo--;
+      const d = Math.abs(sSum[oi2] - aSum);
+      if (best !== null && d > best + 1e-9) break;
+
+      if ((aLo & sLo[oi2]) === 0 && (aHi & sHi[oi2]) === 0){
+        if (best === null) best = d;
+        const bi = order[oi2];
+        const key = Math.min(ai, bi) * 1000000 + Math.max(ai, bi);
+        if (!seen.has(key)){
+          seen.add(key);
+          const B = combos[bi];
+          let abDiff = 0;
+          for (let q = 0; q < NAB; q++) abDiff += Math.abs(A.ab[q] - B.ab[q]);
+          out.push({ a: ai, b: bi, diff: Math.round(d * 1000) / 1000, abDiff, sa: A.sum });
+          found++;
+        }
+      }
+    }
+
+    if (out.length > SOFT_LIMIT){
+      out.sort(cmp);
+      out = out.slice(0, 15000);
+    }
+  }
+
+  out.sort(cmp);
+  return out;
+}
+
+function compute(){
+  const k = state.mode;
+  const pool = buildPool();
+
+  if (pool.length < k * 2){
+    state.ready = false;
+    state.results = [];
+    $('resMeta').innerHTML = '';
+    $('results').innerHTML = '<div class="empty"><strong>還需要更多隊員</strong>' +
+      state.mode + 'v' + state.mode + ' 需要 ' + (k * 2) + ' 人，目前只選了 ' + pool.length +
+      ' 人。請在隊員池勾選更多成員。</div>';
+    $('moreWrap').style.display = 'none';
+    return;
+  }
+
+  const t0 = performance.now();
+  const combos = buildCombos(pool, k);
+  const results = pairCombos(combos);
+  state.elapsed = Math.round(performance.now() - t0);
+
+  state.pool = pool;
+  state.combos = combos;
+  state.results = results;
+  state.ready = true;
+  state.shown = 12;
+
+  renderMeta();
+  renderResults();
+}
+
+/* =====================================================================
+   7. 結果渲染
+   ===================================================================== */
+function renderMeta(){
+  const n = state.pool.length, k = state.mode;
+  const best = state.results.length ? state.results[0].diff : null;
+  $('resMeta').innerHTML =
+    '<div class="stat"><b>' + k + 'v' + k + '</b><span>模式</span></div>' +
+    '<div class="stat"><b>' + n + '</b><span>參賽池人數</span></div>' +
+    '<div class="stat"><b>' + state.combos.length.toLocaleString() + '</b><span>枚舉隊列 C(' + n + ',' + k + ')</span></div>' +
+    '<div class="stat"><b>' + state.results.length.toLocaleString() + '</b><span>配對出的分組</span></div>' +
+    '<div class="stat"><b>' + (best === null ? '—' : f1(best)) + '</b><span>最佳總分差</span></div>' +
+    '<div class="stat"><b>' + state.elapsed + ' ms</b><span>計算耗時</span></div>';
+}
+
+function diffLabel(d){
+  if (d <= 0.15) return '完美平衡';
+  if (d <= 1) return '極接近';
+  if (d <= 2.5) return '很接近';
+  if (d <= 5) return '接近';
+  return '仍有差距';
+}
+
+function playerRow(pl, teamCls){
+  const p = pl.p, b = bonusOf(pl.i);
+  return '<tr class="' + teamCls + '">' +
+    '<td><span class="dot ' + (teamCls === 'b' ? 'b' : 'r') + '"></span>' + (teamCls === 'b' ? '藍' : '紅') + '</td>' +
+    '<td class="tname">' + p.name + (b ? ' <span style="color:#8fd08f;font-size:10.5px">' + (b > 0 ? '+' : '') + b + '%</span>' : '') + '</td>' +
+    '<td><span class="lv lv-' + p.lv + '">' + p.lv + '</span></td>' +
+    '<td><span class="ty ty-' + (p.type === '進攻型' ? 'atk' : 'def') + '">' + p.type + '</span></td>' +
+    ABIL.map(a => '<td class="num">' + p[a.k].toFixed(1) + '</td>').join('') +
+    '<td class="tot num">' + f1(pl.total) + '</td>' +
+    '</tr>';
+}
+
+function subRow(label, combo, teamCls){
+  return '<tr class="sub ' + teamCls + '">' +
+    '<td colspan="4">' + label + ' <span style="color:#9b8a72;font-weight:400">（平均 ' + f1(combo.sum / combo.m.length) + '）</span></td>' +
+    combo.ab.map(v => '<td class="num">' + v.toFixed(1) + '</td>').join('') +
+    '<td class="num">' + f1(combo.sum) + '</td>' +
+    '</tr>';
+}
+
+function gapRow(A, B){
+  return '<tr class="gap">' +
+    '<td colspan="4">兩隊能力差額（越小越均衡）</td>' +
+    A.ab.map((v, q) => '<td class="num">' + Math.abs(v - B.ab[q]).toFixed(1) + '</td>').join('') +
+    '<td class="num">' + f1(Math.abs(A.sum - B.sum)) + '</td>' +
+    '</tr>';
+}
+
+function matchHTML(res, no){
+  const A = state.combos[res.a], B = state.combos[res.b];
+  const blue = A.m.map(i => state.pool[i]);
+  const red = B.m.map(i => state.pool[i]);
+  const atkB = blue.filter(x => x.p.type === '進攻型').length;
+  const atkR = red.filter(x => x.p.type === '進攻型').length;
+  const d = Math.abs(A.sum - B.sum);
+
+  return '<article class="match' + (no <= 3 ? ' top' : '') + '">' +
+    '<div class="mhead">' +
+      '<span class="mno">#' + no + '</span>' +
+      '<span class="badge diff' + (d > 2.5 ? ' warn' : '') + '">總分差 ' + f1(d) + '</span>' +
+      '<span class="badge">' + diffLabel(d) + '</span>' +
+      '<span class="badge blue">藍隊 ' + f1(A.sum) + '</span>' +
+      '<span class="badge red">紅隊 ' + f1(B.sum) + '</span>' +
+      '<span class="badge">進攻型 ' + atkB + ' : ' + atkR + '</span>' +
+      '<span class="badge">能力差合計 ' + f1(res.abDiff) + '</span>' +
+    '</div>' +
+    '<table class="mt"><thead><tr>' +
+      '<th style="width:52px">隊伍</th><th style="text-align:left">玩家</th><th style="width:44px">等級</th>' +
+      '<th style="width:68px">類型</th>' +
+      ABIL.map(a => '<th>' + a.label + '</th>').join('') +
+      '<th style="width:62px">總分</th>' +
+    '</tr></thead><tbody>' +
+      blue.map(pl => playerRow(pl, 'b')).join('') +
+      subRow('藍隊合計', A, 'b') +
+      red.map(pl => playerRow(pl, 'r')).join('') +
+      subRow('紅隊合計', B, 'r') +
+      gapRow(A, B) +
+    '</tbody></table></article>';
+}
+
+function renderResults(){
+  if (!state.ready){
+    $('results').innerHTML = '<div class="empty"><strong>尚未計算</strong>先勾選成員，再按「重新計算」。</div>';
+    $('moreWrap').style.display = 'none';
+    return;
+  }
+  const list = state.results.slice(0, state.shown);
+  $('results').innerHTML = list.map((r, i) => matchHTML(r, i + 1)).join('');
+  $('moreWrap').style.display = state.results.length > state.shown ? 'block' : 'none';
+  $('btnMore').textContent = '載入更多分組（已顯示 ' + list.length + ' / ' + state.results.length.toLocaleString() + '）';
+}
+
+/* =====================================================================
+   8. 互動
+   ===================================================================== */
+let timer = null;
+function scheduleCompute(){
+  clearTimeout(timer);
+  timer = setTimeout(computeAsync, 140);
+}
+function computeAsync(){
+  if (state.selected.size < state.mode * 2){ compute(); return; }
+  $('resMeta').innerHTML = '<div class="stat"><b>計算中…</b><span>正在枚舉所有分組組合</span></div>';
+  clearTimeout(timer);
+  timer = setTimeout(compute, 24);
+}
+
+function toast(msg){
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('on'), 2000);
+}
+
+/* 模式 */
+$('modeSeg').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-mode]');
+  if (!btn) return;
+  state.mode = Number(btn.dataset.mode);
+  [...$('modeSeg').children].forEach(b => b.classList.toggle('on', b === btn));
+  updateSelChip();
+  scheduleCompute();
+});
+
+/* 全選 / 清空 / 選前 N */
+$('btnAll').onclick = () => {
+  PLAYERS.forEach((_, i) => state.selected.add(i));
+  renderPool(); scheduleCompute();
+};
+$('btnNone').onclick = () => {
+  state.selected.clear();
+  renderPool(); scheduleCompute();
+};
+$('btnTop').onclick = () => {
+  const n = Math.min(state.mode * 2, PLAYERS.length);
+  const order = PLAYERS.map((p, i) => i).sort((a, b) => totalOf(b) - totalOf(a));
+  state.selected = new Set(order.slice(0, n));
+  renderPool(); scheduleCompute();
+};
+$('btnRun').onclick = computeAsync;
+
+/* 搜尋 / 篩選 / 排序 */
+$('q').addEventListener('input', e => { state.q = e.target.value.trim(); renderPool(); });
+$('lvFilter').addEventListener('change', e => { state.lv = e.target.value; renderPool(); });
+$('sortSel').addEventListener('change', e => { state.sort = e.target.value; renderPool(); });
+$('btnResetBonus').onclick = () => {
+  state.bonus.fill(0);
+  renderPool(); scheduleCompute();
+  toast('所有個人加成已歸零');
+};
+
+/* 權重與等級係數 */
+$('wgrid').addEventListener('change', e => {
+  const inp = e.target;
+  if (!inp.matches('input[data-w]')) return;
+  let v = parseFloat(inp.value);
+  if (!isFinite(v) || v < 0) v = 0;
+  state.weights[Number(inp.dataset.w)] = v;
+  updateWsumChip();
+  renderPool(); scheduleCompute();
+});
+$('lgrid').addEventListener('change', e => {
+  const inp = e.target;
+  if (!inp.matches('input[data-lv]')) return;
+  let v = parseFloat(inp.value);
+  if (!isFinite(v) || v < 0) v = 1;
+  state.levelMult[inp.dataset.lv] = v;
+  inp.value = v.toFixed(2);
+  renderPool(); scheduleCompute();
+});
+$('btnResetCalc').onclick = () => {
+  state.weights = DEFAULT_W.slice();
+  state.levelMult = Object.assign({}, DEFAULT_LV);
+  buildCalcUI();
+  renderPool(); scheduleCompute();
+  toast('權重與等級係數已回復預設');
+};
+
+/* 表格：勾選 */
+$('poolBody').addEventListener('click', e => {
+  if (e.target.closest('input')) return;
+  const tr = e.target.closest('tr[data-i]');
+  if (!tr) return;
+  const i = Number(tr.dataset.i);
+  if (state.selected.has(i)) state.selected.delete(i); else state.selected.add(i);
+  renderPool(); scheduleCompute();
+});
+$('poolBody').addEventListener('change', e => {
+  const inp = e.target;
+  if (inp.matches('input[type="checkbox"]')){
+    const tr = inp.closest('tr[data-i]');
+    const i = Number(tr.dataset.i);
+    if (inp.checked) state.selected.add(i); else state.selected.delete(i);
+    updateSelChip();
+    scheduleCompute();
+  } else if (inp.matches('input[data-bonus]')){
+    const i = Number(inp.dataset.bonus);
+    let v = parseFloat(inp.value);
+    if (!isFinite(v)) v = 0;
+    v = Math.max(-90, Math.min(300, v));
+    state.bonus[i] = v;
+    renderPool(); scheduleCompute();
+  }
+});
+
+$('btnMore').onclick = () => { state.shown += 12; renderResults(); };
+
+/* 匯出 CSV */
+$('btnExport').onclick = () => {
+  if (!state.ready || !state.results.length){ toast('還沒有可匯出的分組'); return; }
+  const head = ['組合', '總分差'].concat(['隊伍', '玩家', '等級', '類型'], ABIL.map(a => a.label + '分'), ['加權總分']);
+  const rows = [head];
+  state.results.slice(0, state.shown).forEach((res, n) => {
+    [['藍隊', state.combos[res.a]], ['紅隊', state.combos[res.b]]].forEach(([team, combo]) => {
+      combo.m.forEach(pi => {
+        const pl = state.pool[pi], p = pl.p;
+        rows.push([n + 1, f1(res.diff), team, p.name, p.lv, p.type].concat(
+          ABIL.map(a => p[a.k].toFixed(1)), [f1(pl.total)]));
+      });
+      rows.push([n + 1, f1(res.diff), team, '合計', '', ''].concat(
+        combo.ab.map(v => v.toFixed(1)), [f1(combo.sum)]));
+    });
+  });
+  const csv = '\ufeff' + rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'AOE分組_' + state.mode + 'v' + state.mode + '_' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  toast('已匯出目前顯示的 ' + Math.min(state.shown, state.results.length) + ' 組');
+};
+
+/* =====================================================================
+   9. 啟動
+   ===================================================================== */
+function $(id){ return document.getElementById(id); }
+
+buildCalcUI();
+(function initSelection(){
+  const order = PLAYERS.map((p, i) => i).sort((a, b) => totalOf(b) - totalOf(a));
+  order.slice(0, 8).forEach(i => state.selected.add(i));
+})();
+renderPool();
+compute();
+</script>
+</body>
+</html>
